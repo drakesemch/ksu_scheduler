@@ -53,7 +53,7 @@ async fn open_project(app: AppHandle, id: String) -> Result<(), String> {
                 WebviewUrl::App("/view".into()),
             )
                 .title("New Project")
-                .min_inner_size(700.0, 400.0)
+                .min_inner_size(500.0, 400.0)
                 .inner_size(800.0, 500.0)
                 .decorations(false)
                 .transparent(true)
@@ -300,7 +300,7 @@ async fn background_tasks(app: AppHandle) -> Result<(), Box<dyn std::error::Erro
     let data_dir = app.path().app_data_dir()?;
     sleep(Duration::from_millis(2 * 60 * FPS)).await;
 
-    send_status_update(&app, "Configuring subprocesses...");
+    send_status_update(&app, "Starting subprocesses...");
 
     sleep(Duration::from_millis(2 * 60 * FPS)).await;
 
@@ -334,16 +334,16 @@ async fn background_tasks(app: AppHandle) -> Result<(), Box<dyn std::error::Erro
 
     let app_handle = app.clone();
 
-    send_status_update(&app, "Connecting to K-State's Course List...");
+    send_status_update(&app, "Indexing K-State's Course Catalog...");
     if let Err(err) = browser_actions::init(&app_handle, &data_dir).await {
         println!("{:?}", err);
     }
 
-    send_status_update(&app, "Finalizing...");
+    send_status_update(&app, "Opening Dashboard...");
 
     DOWNLOAD_QUEUE.set(Mutex::new(Queue::new())).unwrap();
 
-    sleep(Duration::from_millis(2 * 60 * FPS)).await;
+    sleep(Duration::from_millis(1 * 60 * FPS)).await;
 
     app.webview_windows()
         .get("dashboard")

@@ -24,8 +24,7 @@ function RouteComponent() {
 	return (
 		<main className="flex flex-1 flex-col max-h-[calc(100vh-2.5rem)]">
 			<ScrollArea
-				className="flex flex-col w-full h-36 flex-1"
-				overflowEdgeThreshold={10000}
+				className="flex flex-col w-full h-36 flex-1 overflow-y-clip"
 			>
 				{semesters.map((s) => (
 					<DownloadItem

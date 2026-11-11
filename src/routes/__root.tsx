@@ -4,6 +4,7 @@ import { platform } from "@tauri-apps/plugin-os";
 import { cn } from "cn";
 import { Minus, Square, X } from "lucide-react";
 import useAsync from "use-async";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 export const Route = createRootRoute({
 	component: RootComponent,
@@ -21,12 +22,15 @@ function WindowControls() {
 	return (
 		<div
 			className={cn(
-				"flex items-center justify-between border-b",
+				"flex items-center justify-between border-b z-100 bg-background",
 				isMac && "flex-row-reverse justify-end",
 			)}
 		>
-			<div className="font-bold py-2 px-3 flex-1 truncate pr-8" data-tauri-drag-region>
-        {title}
+			<div
+				className="font-bold py-2 px-3 flex-1 truncate pr-8"
+				data-tauri-drag-region
+			>
+				{title}
 			</div>
 			<div
 				className={cn(
@@ -67,7 +71,7 @@ function WindowControls() {
 						isMac &&
 							"size-3 [&_svg]:size-2! [&_svg]:opacity-0 hover:[&_svg]:opacity-100 rounded-full bg-red-500! p-0! [&_svg]:stroke-black!",
 					)}
-					onClick={() => isClose ? appWindow.close() : appWindow.hide()}
+					onClick={() => (isClose ? appWindow.close() : appWindow.hide())}
 					tabIndex={-1}
 				>
 					<X className="stroke-1 size-4" />
@@ -79,9 +83,13 @@ function WindowControls() {
 
 function RootComponent() {
 	return (
-		<div className="flex flex-col w-screen h-screen max-w-screen max-h-screen overflow-clip">
-			<WindowControls />
-			<Outlet />
-		</div>
+		<TooltipProvider>
+			<div className="flex flex-col w-screen h-screen max-w-screen max-h-screen overflow-clip">
+				<WindowControls />
+				<main className="flex flex-1 w-full h-full flex-col">
+					<Outlet />
+				</main>
+			</div>
+		</TooltipProvider>
 	);
 }

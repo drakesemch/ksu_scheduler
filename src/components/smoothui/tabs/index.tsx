@@ -74,7 +74,7 @@ const indicatorStyles = (variant: TabsVariant, reduceMotion: boolean) =>
     reduceMotion
       ? "transition-none"
       : "transition-[transform,width,height] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
-    variant === "underline" && "bg-primary",
+    variant === "underline" && "bg-primary top-unset! bottom-0!",
     variant === "pill" &&
       "rounded-full border border-foreground/15 bg-background shadow-sm dark:bg-foreground/15",
     variant === "segment" &&
