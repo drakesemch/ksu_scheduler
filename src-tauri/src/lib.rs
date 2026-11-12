@@ -2,6 +2,7 @@ pub mod state;
 pub mod structs;
 pub mod utils;
 use crate::state::{BROWSER, DOWNLOAD_QUEUE, FPS, SEMESTERS};
+use crate::structs::courses::CourseCatalog;
 use crate::structs::queue::Queue;
 use crate::utils::browser_actions::{fetch_semesters, open_page, cached_semesters, select_semester, pull_data};
 use crate::{
@@ -38,6 +39,8 @@ fn open_downloads(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn open_project(app: AppHandle, id: String) -> Result<(), String> {
+    let data_dir = app.path().app_data_dir().unwrap();
+
     let label = format!("project-{id}");
 
     let window = if let Some(window) = app.get_webview_window(&label) {
@@ -78,6 +81,14 @@ async fn open_project(app: AppHandle, id: String) -> Result<(), String> {
     window.center().unwrap();
     window.show().unwrap();
     window.set_focus().unwrap();
+    
+    let course_path = Path::join(&data_dir, "./downloads/spring_2027.csv");
+    
+    dbg!("gathering");
+    let courses = CourseCatalog::from_file(course_path.into_string().unwrap().as_str());
+    window
+        .emit("courses", courses.as_json()).unwrap();
+    dbg!("sent");
 
     Ok(())
 }
@@ -296,10 +307,13 @@ async fn background_tasks(app: AppHandle) -> Result<(), Box<dyn std::error::Erro
         .show()
         .unwrap();
     send_status_update(&app, "Configuring dependencies...");
-    dotenv::dotenv().ok();
-    let data_dir = app.path().app_data_dir()?;
-    sleep(Duration::from_millis(2 * 60 * FPS)).await;
 
+    dotenv::dotenv().ok();
+
+    let data_dir = app.path().app_data_dir()?;
+
+    sleep(Duration::from_millis(2 * 60 * FPS)).await;
+    
     send_status_update(&app, "Starting subprocesses...");
 
     sleep(Duration::from_millis(2 * 60 * FPS)).await;
@@ -344,6 +358,7 @@ async fn background_tasks(app: AppHandle) -> Result<(), Box<dyn std::error::Erro
     DOWNLOAD_QUEUE.set(Mutex::new(Queue::new())).unwrap();
 
     sleep(Duration::from_millis(1 * 60 * FPS)).await;
+
 
     app.webview_windows()
         .get("dashboard")

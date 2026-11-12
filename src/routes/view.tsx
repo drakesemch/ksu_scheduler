@@ -94,6 +94,7 @@ function HomeComponent() {
 
 	useEffect(() => {
 		listen<SemesterState>("semesters", (ev) => setSemesters(ev.payload));
+		listen<string>("courses", (ev) => console.log(JSON.parse(ev.payload)));
 	}, []);
 
 	useEffect(() => {

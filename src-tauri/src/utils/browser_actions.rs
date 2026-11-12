@@ -310,7 +310,7 @@ pub async fn pull_data(app: &AppHandle, page: &Page, file_path: Option<&str>, sa
                     continue;
                 }
                 // dbg!(&html.as_ref().unwrap());
-                let new_html = html.unwrap().replace("<br>","\n").replace("&nbsp;"," ").replace(" \n  ","\n").replace("&amp;","&").replace(",","&comma;").replace('\u{007F}', "");
+                let new_html = html.unwrap().replace("<br>","\n").replace("&nbsp;"," ").replace("\"","&quot;").replace(" \n  ","\n").replace("&amp;","&").replace(",","&comma;").replace('\u{007F}', "");
                 cols.push(r1.replace_all(&r2.replace_all(new_html.trim(), " "), "").to_string());
             }
 
