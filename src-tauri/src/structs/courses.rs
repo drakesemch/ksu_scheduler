@@ -1,6 +1,6 @@
 use std::{collections::{BTreeMap, BTreeSet}, fs::File, io::{self, BufRead}, path::Path, str::FromStr, sync::{Mutex, OnceLock}};
 
-use fancy_regex::{Captures, Regex};
+use fancy_regex::Regex;
 use itertools::Itertools;
 use serde::Serialize;
 use serde_json::json;
@@ -186,6 +186,7 @@ pub struct Enrollment {
     waitlisted: u16
 }
 
+#[derive(Debug)]
 pub struct CourseCatalog {
     courses: Mutex<BTreeMap<String, Course>>,
 }
@@ -198,24 +199,24 @@ impl CourseCatalog {
     }
 
     pub fn from_file(file: &str) -> Self {
-        let mut course_catalog = Self {
+        let course_catalog = Self {
             courses: Mutex::new(BTreeMap::new())
         };
 
-        if let Ok(mut lines) = read_lines(file) {
-            lines.next();
-            for line in lines.map_while(Result::ok) {
-                course_catalog.add_line(line.as_str());
-            }
+        // prompted AI to take what I had and parallelize it
+        if let Ok(contents) = std::fs::read_to_string(file) {
+            std::thread::scope(|scope| {
+                for line in contents.lines().skip(1) {
+                    scope.spawn(|| course_catalog.add_line(line));
+                }
+            });
         }
 
-        return course_catalog;
+        course_catalog
     }
     
-    pub fn add_line(self: &mut Self, line_item: &str) {
+    pub fn add_line(&self, line_item: &str) {
         // dbg!(line_item);
-        let mut courses = self.courses.lock().unwrap();
-
         // Parse the line
         let mut parts = line_item.split(",");
 
@@ -296,22 +297,22 @@ impl CourseCatalog {
                 continue;
             }
 
-            if days_of_week_str.contains("M") {
+            if days_of_week_str.contains("m") {
                 days_of_week.insert(DaysOfWeek::Monday);
             }
-            if days_of_week_str.contains("T") {
+            if days_of_week_str.contains("t") {
                 days_of_week.insert(DaysOfWeek::Tuesday);
             }
-            if days_of_week_str.contains("W") {
+            if days_of_week_str.contains("w") {
                 days_of_week.insert(DaysOfWeek::Wednesday);
             }
-            if days_of_week_str.contains("U") {
+            if days_of_week_str.contains("u") {
                 days_of_week.insert(DaysOfWeek::Thursday);
             }
-            if days_of_week_str.contains("F") {
+            if days_of_week_str.contains("f") {
                 days_of_week.insert(DaysOfWeek::Friday);
             }
-            if days_of_week_str.contains("S") {
+            if days_of_week_str.contains("s") {
                 days_of_week.insert(DaysOfWeek::Saturday);
             }
 
@@ -351,6 +352,7 @@ impl CourseCatalog {
         let additional_information = additional_information.split("\\n");
         
         // ensure creation of course in BTree
+        let mut courses = self.courses.lock().unwrap();
         if !courses.contains_key(course_code) { courses.insert(course_code.to_string(), Course::default()); }
         let course = courses.get_mut(course_code).unwrap();
 
@@ -382,13 +384,6 @@ impl CourseCatalog {
     pub fn as_json(self: &Self) -> String {
         json!(*self.courses.lock().unwrap()).to_string()
     }
-}
-
-// fn from rust book
-fn read_lines<P>(filename: P) -> io::Result<io::Lines<io::BufReader<File>>>
-where P: AsRef<Path>, {
-    let file = File::open(filename)?;
-    Ok(io::BufReader::new(file).lines())
 }
 
 fn get_regex_match<'a>(re: &str, str: &'a str, i: usize) -> &'a str {

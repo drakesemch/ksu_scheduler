@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::env;
 use std::fs::File;
 use std::time::Duration;
 use std::vec::IntoIter;
@@ -18,13 +17,13 @@ use chromiumoxide::browser::BrowserConfig;
 use futures::StreamExt;
 use tokio::time::sleep;
 
-use crate::state::{BROWSER, FPS, PAGE_WAIT_MS, RETRIES, SEMESTERS};
+use crate::state::{BROWSER, FPS, KSU_URL, PAGE_WAIT_MS, RETRIES, SEMESTERS};
 use crate::structs::state::{DownloadState, SemesterState};
 use crate::utils::browser_events::key_press;
 use crate::utils::files::get_created_file_path;
-use crate::utils::log::{log, send_status_update};
+use crate::utils::log::log;
 
-pub async fn init(app: &AppHandle, path: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn init(_app: &AppHandle, path: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     // Open page
     let page = open_page().await?.unwrap();
 
@@ -35,8 +34,6 @@ pub async fn init(app: &AppHandle, path: &PathBuf) -> Result<(), Box<dyn std::er
     if get_selected_semester(&page).await? != semesters.clone().next().unwrap_or(String::from("")) {
         semesters = fetch_semesters(&page, Some(semester_path), true).await?;
     }
-
-    send_status_update(&app, "Reading downloaded semesters...");
 
     let mut semesters_with_state = Vec::new();
     for v in semesters {
@@ -50,6 +47,8 @@ pub async fn init(app: &AppHandle, path: &PathBuf) -> Result<(), Box<dyn std::er
         };
 
         semesters_with_state.push(SemesterState {
+            id: v.to_string().to_lowercase().replace(" ","_"),
+            path: semester_path.into_string().unwrap(),
             name: v,
             rows,
             download_state: if rows == 0 {DownloadState::None} else {DownloadState::Downloaded},
@@ -57,7 +56,7 @@ pub async fn init(app: &AppHandle, path: &PathBuf) -> Result<(), Box<dyn std::er
     }
     
     let mutex = Mutex::new(semesters_with_state);
-    let _ = SEMESTERS.set(mutex);
+    SEMESTERS.set(mutex).unwrap();
 
     page.close().await?;
     
@@ -88,7 +87,7 @@ pub async fn open_page() -> Result<Result<Page, CdpError>, Box<dyn std::error::E
     if BROWSER.get().is_none() {
         let (browser, mut handler) = Browser::launch(
             BrowserConfig::builder()
-                // .with_head()
+                .no_sandbox()
                 .build()?,
         )
         .await?;
@@ -111,7 +110,7 @@ pub async fn open_page() -> Result<Result<Page, CdpError>, Box<dyn std::error::E
     let browser = BROWSER.get().unwrap().write().await;
 
     log("Opening PowerBI Page...");
-    let page = browser.new_page(env::var("KSU_PBI_URL").unwrap()).await;
+    let page = browser.new_page(KSU_URL).await;
 
     sleep(Duration::from_millis(PAGE_WAIT_MS)).await;
 
@@ -384,12 +383,4 @@ pub async fn pull_data(app: &AppHandle, page: &Page, file_path: Option<&str>, sa
     }
 
     Ok(rows.into_iter())
-}
-
-async fn cached_data(file_path: &str) -> Result<IntoIter<Vec<String>>, Box<dyn std::error::Error>> {
-    let mut file = File::open(get_created_file_path(file_path))?;
-    let mut csv_contents: String = Default::default();
-    file.read_to_string(&mut csv_contents)?;
-    let lines = csv_contents.lines();
-    Ok(lines.skip(1).map(|v| v.split(",").map(|v| String::from(v)).collect_vec()).collect_vec().into_iter())
 }

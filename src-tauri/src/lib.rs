@@ -1,15 +1,17 @@
 pub mod state;
 pub mod structs;
 pub mod utils;
-use crate::state::{BROWSER, DOWNLOAD_QUEUE, FPS, SEMESTERS};
+use crate::state::{BROWSER, COURSE_CATALOG, DOWNLOAD_QUEUE, FPS, SEMESTERS};
 use crate::structs::courses::CourseCatalog;
 use crate::structs::queue::Queue;
+use crate::structs::state::{DownloadState, SemesterState};
 use crate::utils::browser_actions::{fetch_semesters, open_page, cached_semesters, select_semester, pull_data};
 use crate::{
     state::LOG_FILE_PATH,
     utils::{browser_actions, files::get_created_file_path, log::log, log::send_status_update},
 };
-use std::{fs, path::Path, env, fs::File, os::windows::fs::symlink_file, time::Duration, sync::Mutex};
+use std::collections::BTreeMap;
+use std::{fs, path::Path, fs::File, os::windows::fs::symlink_file, time::Duration, sync::Mutex};
 
 use tauri::{
     AppHandle, Manager, WebviewWindow, WindowEvent, utils::config::WindowEffectsConfig,
@@ -18,7 +20,8 @@ use tauri::{
     Emitter,
     WebviewWindowBuilder
 };
-use tokio::select;
+use tokio::task::JoinSet;
+use tokio::{join, select};
 use tokio::time::sleep;
 
 #[allow(unused_imports)]
@@ -39,7 +42,7 @@ fn open_downloads(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn open_project(app: AppHandle, id: String) -> Result<(), String> {
-    let data_dir = app.path().app_data_dir().unwrap();
+    // let data_dir = app.path().app_data_dir().unwrap();
 
     let label = format!("project-{id}");
 
@@ -78,17 +81,11 @@ async fn open_project(app: AppHandle, id: String) -> Result<(), String> {
 
     window
         .emit("semesters", SEMESTERS.get()).unwrap();
+    window
+        .emit("courses", COURSE_CATALOG.get().unwrap().lock().unwrap().get("spring_2027").unwrap().as_json()).unwrap();
     window.center().unwrap();
     window.show().unwrap();
     window.set_focus().unwrap();
-    
-    let course_path = Path::join(&data_dir, "./downloads/spring_2027.csv");
-    
-    dbg!("gathering");
-    let courses = CourseCatalog::from_file(course_path.into_string().unwrap().as_str());
-    window
-        .emit("courses", courses.as_json()).unwrap();
-    dbg!("sent");
 
     Ok(())
 }
@@ -308,9 +305,7 @@ async fn background_tasks(app: AppHandle) -> Result<(), Box<dyn std::error::Erro
         .unwrap();
     send_status_update(&app, "Configuring dependencies...");
 
-    dotenv::dotenv().ok();
-
-    let data_dir = app.path().app_data_dir()?;
+    let data_dir = app.path().app_data_dir().unwrap();
 
     sleep(Duration::from_millis(2 * 60 * FPS)).await;
     
@@ -342,7 +337,7 @@ async fn background_tasks(app: AppHandle) -> Result<(), Box<dyn std::error::Erro
     symlink_file(log_file_path, latest_log_file_path).unwrap_or_default();
     dbg!(&log_file_path);
     File::create(log_file_path).unwrap();
-    LOG_FILE_PATH.set(log_file_path.to_string())?;
+    LOG_FILE_PATH.set(log_file_path.to_string()).unwrap();
 
     log("Initialized Log File");
 
@@ -352,6 +347,27 @@ async fn background_tasks(app: AppHandle) -> Result<(), Box<dyn std::error::Erro
     if let Err(err) = browser_actions::init(&app_handle, &data_dir).await {
         println!("{:?}", err);
     }
+
+    let semesters: Vec<SemesterState> = SEMESTERS.get().unwrap().lock().unwrap().to_vec();
+
+    send_status_update(&app, "Reading Courses...");
+
+    COURSE_CATALOG.set(Mutex::new(BTreeMap::new())).unwrap();
+
+    let mut set = JoinSet::new();
+
+    for sem in semesters {
+        set.spawn(async move {
+            if sem.download_state == DownloadState::Downloaded {
+                let catalog = CourseCatalog::from_file(sem.path.as_str());
+                let course_catalog = COURSE_CATALOG.get().unwrap();
+                let mut course_catalog = course_catalog.lock().unwrap();
+                course_catalog.insert(sem.id, catalog);
+            }
+        });
+    }
+
+    while let Some(_) = set.join_next().await {};
 
     send_status_update(&app, "Opening Dashboard...");
 

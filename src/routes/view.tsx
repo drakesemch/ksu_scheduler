@@ -4,10 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import { cn } from "cn";
 import {
 	Asterisk,
-	Blocks,
 	BookBookmark,
 	BookHeart,
-	Building,
 	CalendarClock,
 	Check,
 	Coins,
@@ -23,12 +21,11 @@ import {
 	Sparkles,
 	Square,
 	Trash,
-	WandSparkles,
 	Workflow,
 	X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { usePanelCallbackRef, useParentGroup } from "react-resizable-panels";
+import { usePanelCallbackRef } from "react-resizable-panels";
 import TabsRoot, {
 	TabsIndicator,
 	TabsList,
@@ -40,7 +37,6 @@ import {
 	Dialog,
 	DialogClose,
 	DialogContent,
-	DialogPortal,
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -48,7 +44,6 @@ import {
 	InputGroup,
 	InputGroupAddon,
 	InputGroupInput,
-	InputGroupText,
 } from "@/components/ui/input-group";
 import { Kbd } from "@/components/ui/kbd";
 import {
