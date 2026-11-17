@@ -25,7 +25,6 @@ serde_json = "1"
 window-vibrancy = "0.8.1"
 tauri-plugin-os = "2"
 tokio = { version = "1", features = ["full"] }
-dotenv = "0.15.0"
 anyhow = "1.0.104"
 chromiumoxide = "0.9.1"
 chrono = "0.4.45"
@@ -33,6 +32,7 @@ fancy-regex = "0.19.2"
 futures = "0.3.34"
 itertools = "0.15.0"
 time = "0.3.55"
+rust-fuzzy-search = "0.1.1"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

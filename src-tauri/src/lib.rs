@@ -11,7 +11,8 @@ use crate::{
     utils::{browser_actions, files::get_created_file_path, log::log, log::send_status_update},
 };
 use std::collections::BTreeMap;
-use std::{fs, path::Path, fs::File, os::windows::fs::symlink_file, time::Duration, sync::Mutex};
+use std::sync::Arc;
+use std::{fs, path::Path, fs::File, os::windows::fs::symlink_file, time::Duration, sync::{Mutex, RwLock}};
 
 use tauri::{
     AppHandle, Manager, WebviewWindow, WindowEvent, utils::config::WindowEffectsConfig,
@@ -21,8 +22,9 @@ use tauri::{
     WebviewWindowBuilder
 };
 use tokio::task::JoinSet;
-use tokio::{join, select};
+use tokio::select;
 use tokio::time::sleep;
+use crate::structs::courses::Course;
 
 #[allow(unused_imports)]
 use window_vibrancy::{apply_mica, apply_vibrancy};
@@ -74,20 +76,25 @@ async fn open_project(app: AppHandle, id: String) -> Result<(), String> {
         .await
         .unwrap();
 
-        sleep(Duration::from_millis(20 * FPS)).await;
-
         window
     };
 
-    window
-        .emit("semesters", SEMESTERS.get()).unwrap();
-    window
-        .emit("courses", COURSE_CATALOG.get().unwrap().lock().unwrap().get("spring_2027").unwrap().as_json()).unwrap();
+    sleep(Duration::from_millis(2 * FPS)).await;
+
     window.center().unwrap();
     window.show().unwrap();
     window.set_focus().unwrap();
-
+    
     Ok(())
+}
+
+#[tauri::command]
+async fn search_courses(_app: AppHandle, semester_id: String, search: String) -> Result<(String, Arc<Vec<Arc<RwLock<Course>>>>), String> {
+    let catalog = COURSE_CATALOG.get().unwrap().lock().unwrap();
+    let Some(catalog) = catalog.get(&semester_id) else {
+        return Ok((search, Arc::new(Vec::new())));
+    };
+    Ok((search.clone(), catalog.search(search.as_str())))
 }
 
 #[tauri::command]
@@ -138,7 +145,7 @@ async fn start_download(app: AppHandle, name: String) -> Result<(), String> {
     select_semester(&page, &semesters, &name).await.unwrap();
 
     select! {
-        _ = pull_data(&app, &page, Some(semester_file_name.to_str().unwrap()), true) => {}
+        _ = pull_data(&app, &page, name.clone(), Some(semester_file_name.to_str().unwrap()), true) => {}
         _ = (async || {
             loop {
                 sleep(Duration::from_millis(5000)).await;
@@ -165,7 +172,6 @@ async fn start_download(app: AppHandle, name: String) -> Result<(), String> {
 
 #[tauri::command]
 async fn remove_download(app: AppHandle, name: String) -> Result<(), String> {
-    dbg!("told to shut down", name.clone());
     let data_dir = app.path().app_data_dir().unwrap();
 
     if DOWNLOAD_QUEUE.get().unwrap().lock().unwrap().includes(name.clone()) {
@@ -192,12 +198,18 @@ async fn remove_download(app: AppHandle, name: String) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+async fn window_refocus(app: AppHandle) -> Result<(), String> {
+    app.emit("semesters", SEMESTERS.get().unwrap()).unwrap();
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![open_downloads, start_download, remove_download, open_project])
+        .invoke_handler(tauri::generate_handler![window_refocus, open_downloads, start_download, remove_download, open_project, search_courses])
         .setup(|app| {
             for window in app.webview_windows().values() {
                 apply_window_effect(window)?;
@@ -264,6 +276,21 @@ fn register_window_lifecycle(window: &WebviewWindow) {
                     let _ = window_handle.hide();
                 }
             } else {
+                tauri::async_runtime::block_on(async {
+                    if let Some(lock) = BROWSER.get() {
+                        let cleanup = async {
+                            let mut browser = lock.write().await;
+                            let _ = browser.close().await;
+                            let _ = browser.wait().await;
+                        };
+                        let _ = tokio::time::timeout(
+                            std::time::Duration::from_secs(5),
+                            cleanup,
+                        )
+                        .await;
+                        println!("final");
+                    }
+                });
                 api.prevent_close();
                 app.exit(0);
             }
@@ -335,7 +362,6 @@ async fn background_tasks(app: AppHandle) -> Result<(), Box<dyn std::error::Erro
     get_created_file_path(latest_log_file_path);
 
     symlink_file(log_file_path, latest_log_file_path).unwrap_or_default();
-    dbg!(&log_file_path);
     File::create(log_file_path).unwrap();
     LOG_FILE_PATH.set(log_file_path.to_string()).unwrap();
 
@@ -350,7 +376,7 @@ async fn background_tasks(app: AppHandle) -> Result<(), Box<dyn std::error::Erro
 
     let semesters: Vec<SemesterState> = SEMESTERS.get().unwrap().lock().unwrap().to_vec();
 
-    send_status_update(&app, "Reading Courses...");
+    send_status_update(&app, "Prepping Catalogs...");
 
     COURSE_CATALOG.set(Mutex::new(BTreeMap::new())).unwrap();
 
@@ -376,16 +402,11 @@ async fn background_tasks(app: AppHandle) -> Result<(), Box<dyn std::error::Erro
     sleep(Duration::from_millis(1 * 60 * FPS)).await;
 
 
-    app.webview_windows()
-        .get("dashboard")
-        .unwrap()
-        .show()
-        .unwrap();
-    app.webview_windows()
-        .get("loading")
-        .unwrap()
-        .close()
-        .unwrap();
+    let windows = app.webview_windows();
+    let dashboard_window = windows.get("dashboard").unwrap();
+    dashboard_window.show().unwrap();
+    dashboard_window.set_focus().unwrap();
+    windows.get("loading").unwrap().close().unwrap();
 
     Ok(())
 }

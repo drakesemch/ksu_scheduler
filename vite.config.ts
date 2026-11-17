@@ -12,6 +12,7 @@ export default defineConfig(() => ({
   plugins: [
     tanstackRouter({
       target: 'react',
+      autoCodeSplitting: true,
     }),
     react(),
     tailwindcss()
@@ -23,6 +24,13 @@ export default defineConfig(() => ({
   clearScreen: false,
   resolve: {
     tsconfigPaths: true,
+  },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: true,
+      },
+    },
   },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {

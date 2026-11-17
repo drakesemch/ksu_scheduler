@@ -14,8 +14,8 @@ pub struct Queue<T: PartialEq> {
     count: usize,
 }
 
-unsafe impl Send for Queue<String> {}
-unsafe impl Sync for Queue<String> {}
+unsafe impl<T: PartialEq> Send for Queue<T> {}
+unsafe impl<T: PartialEq> Sync for Queue<T> {}
 
 impl<T: PartialEq> Queue<T> {
     pub fn new() -> Self {

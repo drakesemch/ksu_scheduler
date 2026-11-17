@@ -1,8 +1,11 @@
 import { createRootRoute, Outlet } from "@tanstack/react-router";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { platform } from "@tauri-apps/plugin-os";
 import { cn } from "cn";
 import { Minus, Square, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import useAsync from "use-async";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -18,6 +21,23 @@ function WindowControls() {
 	const { data: title } = useAsync(() => appWindow.title(), []);
 	const { data: isMax } = useAsync(() => appWindow.isMaximizable(), []);
 	const { data: isClose } = useAsync(() => appWindow.isClosable(), []);
+	const [didClick, setDidClick] = useState(false);
+
+	useEffect(() => {
+		listen("tauri://focus", () => {
+			invoke("window_refocus");
+		});
+	}, []);
+
+	useEffect(() => {
+		let timeout: ReturnType<typeof setTimeout> | null = null;
+		if (didClick === true) {
+			timeout = setTimeout(() => setDidClick(false), 300);
+		}
+		return () => {
+			if (timeout) clearTimeout(timeout);
+		};
+	}, [didClick]);
 
 	return (
 		<div
@@ -26,9 +46,20 @@ function WindowControls() {
 				isMac && "flex-row-reverse justify-end",
 			)}
 		>
+			{/** biome-ignore lint/a11y/noStaticElementInteractions: dragbar region */}
 			<div
 				className="font-bold py-2 px-3 flex-1 truncate pr-8"
-				data-tauri-drag-region
+				onMouseDown={(evt) => {
+					if (evt.button === 0) {
+						if (didClick && isMax) {
+							appWindow.toggleMaximize();
+							setDidClick(false);
+							return;
+						}
+						appWindow.startDragging();
+						setDidClick(true);
+					}
+				}}
 			>
 				{title}
 			</div>

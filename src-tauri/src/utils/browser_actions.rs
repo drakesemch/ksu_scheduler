@@ -17,7 +17,8 @@ use chromiumoxide::browser::BrowserConfig;
 use futures::StreamExt;
 use tokio::time::sleep;
 
-use crate::state::{BROWSER, FPS, KSU_URL, PAGE_WAIT_MS, RETRIES, SEMESTERS};
+use crate::state::{BROWSER, COURSE_CATALOG, FPS, KSU_URL, PAGE_WAIT_MS, RETRIES, SEMESTERS};
+use crate::structs::courses::CourseCatalog;
 use crate::structs::state::{DownloadState, SemesterState};
 use crate::utils::browser_events::key_press;
 use crate::utils::files::get_created_file_path;
@@ -88,6 +89,7 @@ pub async fn open_page() -> Result<Result<Page, CdpError>, Box<dyn std::error::E
         let (browser, mut handler) = Browser::launch(
             BrowserConfig::builder()
                 .no_sandbox()
+                .user_data_dir(std::env::temp_dir().join(format!("cdp-{}", std::process::id())))
                 .build()?,
         )
         .await?;
@@ -242,11 +244,12 @@ fn update_semester_row_count(app: &AppHandle, file_path: &str, row_count: usize)
         }
     }
 
-    app.emit("semesters", SEMESTERS.get()).unwrap();
+    app.emit("semesters", SEMESTERS.get()).unwrap_or_else(|_| {});
 }
 
-pub async fn pull_data(app: &AppHandle, page: &Page, file_path: Option<&str>, save_to_cache: bool) -> Result<IntoIter<Vec<String>>, Box<dyn std::error::Error>> {
+pub async fn pull_data(app: &AppHandle, page: &Page, name: String, file_path: Option<&str>, save_to_cache: bool) -> Result<IntoIter<Vec<String>>, Box<dyn std::error::Error>> {
     log("Starting data extraction...");
+    let course_catalog = CourseCatalog::new();
     let mut rows: BTreeMap<String, Vec<String>> = BTreeMap::<String,Vec<String>>::new();
     let r1 = Regex::new(r"<.*?>").unwrap();
     let r2 = Regex::new(r" +").unwrap();
@@ -356,7 +359,9 @@ pub async fn pull_data(app: &AppHandle, page: &Page, file_path: Option<&str>, sa
             for _ in 0..last_added {
                 let key = lines_to_write.pop_front().unwrap();
                 let cols = &rows[&key];
-                writeln!(w, "{}", cols.join(",").replace("\n", "\\n"))?;
+                let line = cols.join(",").replace("\n", "\\n");
+                course_catalog.add_line(line.as_str());
+                writeln!(w, "{}", line)?;
             }
         }
 
@@ -381,6 +386,8 @@ pub async fn pull_data(app: &AppHandle, page: &Page, file_path: Option<&str>, sa
     if let Some(file_path) = file_path {
         update_semester_row_count(&app, file_path, rows.len());
     }
+
+    COURSE_CATALOG.get().unwrap().lock().unwrap().insert(name.to_lowercase().replace(" ","_"), course_catalog);
 
     Ok(rows.into_iter())
 }

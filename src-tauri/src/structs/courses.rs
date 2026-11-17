@@ -1,9 +1,12 @@
-use std::{collections::{BTreeMap, BTreeSet}, fs::File, io::{self, BufRead}, path::Path, str::FromStr, sync::{Mutex, OnceLock}};
+use std::{collections::{BTreeMap, BTreeSet}, str::FromStr, sync::{Arc, LazyLock, RwLock}};
 
 use fancy_regex::Regex;
 use itertools::Itertools;
+use rust_fuzzy_search::fuzzy_compare;
 use serde::Serialize;
 use serde_json::json;
+
+use crate::structs::{queued_dict::QueuedDictionary};
 
 #[derive(Debug, Serialize)]
 pub struct Range<T> {
@@ -31,6 +34,9 @@ impl FromStr for Date {
     }
 }
 
+static HOUR_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"\d{1,2}(?=:)").unwrap()});
+static MINUTE_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"(?<=:)\d{1,2}(?= )").unwrap()});
+
 #[derive(Debug, Serialize)]
 pub struct Time {
     hour: u8,
@@ -42,8 +48,8 @@ impl FromStr for Time {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Ok(Self {
-            hour: get_regex_match(r"\d{1,2}(?=:)", s, 0).parse::<u8>().unwrap() + if s.to_lowercase().contains("pm") {12} else {0},
-            minute: get_regex_match(r"(?<=:)\d{1,2}(?= )", s, 0).parse().unwrap(),
+            hour: get_regex_match(&HOUR_REGEX, s, 0).parse::<u8>().unwrap() + if s.to_lowercase().contains("pm") {12} else {0},
+            minute: get_regex_match(&MINUTE_REGEX, s, 0).parse().unwrap(),
         })
     }
 }
@@ -186,30 +192,45 @@ pub struct Enrollment {
     waitlisted: u16
 }
 
+static COURSE_NUMBER_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"(?<=Class Nbr: )(?:.*)(?= \|)").unwrap()});
+static COURSE_NUMBER_NO_PIPE_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"(?<=Class Nbr: )(?:.*)").unwrap()});
+static CREDIT_HOURS_STR_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"(?<=\| Credit Hours: )(?:.*)").unwrap()});
+static CREDIT_HOURS_MIN_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"(?:\d|\.){1,3}(?=-(?:\d|\.){1,3})").unwrap()});
+static CREDIT_HOURS_MAX_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"(?<=(?:\d|\.){1,3}-)(?:\d|\.){1,3}").unwrap()});
+static MEETING_TYPE_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"(?:.*)(?= \|)").unwrap()});
+static SECTION_TYPE_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"(?<=\| )(?:.*)").unwrap()});
+static ENROLLED_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"(?<=Enrolled: )(?:.*)(?=/)").unwrap()});
+static CAPACITY_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"(?<=Enrolled: .*/)(?:.*)").unwrap()});
+static WAITLISTED_REGEX: LazyLock<Regex> = LazyLock::new(|| {Regex::new(r"(?<=Waitlisted: )(?:.*)").unwrap()});
+
+static MAX_SEARCH_CACHE: usize = 40;
+static MAX_RESULTS: usize = 40;
+
 #[derive(Debug)]
 pub struct CourseCatalog {
-    courses: Mutex<BTreeMap<String, Course>>,
+    courses: RwLock<BTreeMap<String, Arc<RwLock<Course>>>>,
+    searches: RwLock<QueuedDictionary<String, Arc<Vec<Arc<RwLock<Course>>>>>>,
 }
+
 
 impl CourseCatalog {
     pub fn new() -> Self {
         Self {
-            courses: Mutex::new(BTreeMap::new())
+            courses: RwLock::new(BTreeMap::new()),
+            searches: RwLock::new(QueuedDictionary::new()),
         }
     }
 
     pub fn from_file(file: &str) -> Self {
         let course_catalog = Self {
-            courses: Mutex::new(BTreeMap::new())
+            courses: RwLock::new(BTreeMap::new()),
+            searches: RwLock::new(QueuedDictionary::new()),
         };
 
-        // prompted AI to take what I had and parallelize it
         if let Ok(contents) = std::fs::read_to_string(file) {
-            std::thread::scope(|scope| {
-                for line in contents.lines().skip(1) {
-                    scope.spawn(|| course_catalog.add_line(line));
-                }
-            });
+            for line in contents.lines().skip(1) {
+                course_catalog.add_line(line)
+            }
         }
 
         course_catalog
@@ -222,7 +243,7 @@ impl CourseCatalog {
 
         // Get all columns of data
         let department = parts.next().unwrap();
-        let course_code = parts.next().unwrap();
+        let course_code: Arc<str> = Arc::from(parts.next().unwrap());
         let section_code = parts.next().unwrap();
         let course_details = parts.next().unwrap();
         let meeting_information = parts.next().unwrap();
@@ -245,25 +266,25 @@ impl CourseCatalog {
         let credit_hour_min: f32;
         let credit_hour_max: f32;
         if course_nbr_and_credit_hours.contains("|") {
-            course_number = get_regex_match(r"(?<=Class Nbr: )(?:.*)(?= \|)", course_nbr_and_credit_hours, 0).parse().unwrap();
-            let credit_hours_str = get_regex_match(r"(?<=\| Credit Hours: )(?:.*)", course_nbr_and_credit_hours, 0);
+            course_number = get_regex_match(&COURSE_NUMBER_REGEX, course_nbr_and_credit_hours, 0).parse().unwrap();
+            let credit_hours_str = get_regex_match(&CREDIT_HOURS_STR_REGEX, course_nbr_and_credit_hours, 0);
             if credit_hours_str.contains("-") {
                 // dbg!("credit hours", get_regex_match(r"(?:\d{1,2})-(?:\d{1,2})", credit_hours_str, 0));
-                credit_hour_min = get_regex_match(r"(?:\d|\.){1,3}(?=-(?:\d|\.){1,3})", credit_hours_str, 0).parse().unwrap();
-                credit_hour_max = get_regex_match(r"(?<=(?:\d|\.){1,3}-)(?:\d|\.){1,3}", credit_hours_str, 0).parse().unwrap();
+                credit_hour_min = get_regex_match(&CREDIT_HOURS_MIN_REGEX, credit_hours_str, 0).parse().unwrap();
+                credit_hour_max = get_regex_match(&CREDIT_HOURS_MAX_REGEX, credit_hours_str, 0).parse().unwrap();
             } else {
                 credit_hour_min = credit_hours_str.parse().unwrap();
                 credit_hour_max = credit_hours_str.parse().unwrap();
             }
         } else {
-            course_number = get_regex_match(r"(?<=Class Nbr: )(?:.*)", course_nbr_and_credit_hours, 0).parse().unwrap();
+            course_number = get_regex_match(&COURSE_NUMBER_NO_PIPE_REGEX, course_nbr_and_credit_hours, 0).parse().unwrap();
             credit_hour_min = 0.0;
             credit_hour_max = 0.0;
         }
 
         let meeting_and_section_type = course_details.next().unwrap();
-        let meeting_method: MeetingMethod = get_regex_match(r"(?:.*)(?= \|)", meeting_and_section_type, 0).parse().unwrap();
-        let section_type: SectionType = get_regex_match(r"(?<=\| )(?:.*)", meeting_and_section_type, 0).parse().unwrap();
+        let meeting_method: MeetingMethod = get_regex_match(&MEETING_TYPE_REGEX, meeting_and_section_type, 0).parse().unwrap();
+        let section_type: SectionType = get_regex_match(&SECTION_TYPE_REGEX, meeting_and_section_type, 0).parse().unwrap();
 
         // meeting information
         let meeting_information = meeting_information.split("\\n");
@@ -343,18 +364,23 @@ impl CourseCatalog {
         let enrolled_line = capacity.next().unwrap();
         let waitlisted_line = capacity.next().unwrap();
 
-        let enrolled = get_regex_match(r"(?<=Enrolled: )(?:.*)(?=/)", enrolled_line, 0).parse().unwrap();
-        let max_enrollment = get_regex_match(r"(?<=Enrolled: .*/)(?:.*)", enrolled_line, 0).parse().unwrap();
-        let waitlisted = get_regex_match(r"(?<=Waitlisted: )(?:.*)", waitlisted_line, 0).parse().unwrap();
+        let enrolled = get_regex_match(&ENROLLED_REGEX, enrolled_line, 0).parse().unwrap();
+        let max_enrollment = get_regex_match(&CAPACITY_REGEX, enrolled_line, 0).parse().unwrap();
+        let waitlisted = get_regex_match(&WAITLISTED_REGEX, waitlisted_line, 0).parse().unwrap();
 
         // Simple line splits
         let instructors = instructors.split("\\n");
         let additional_information = additional_information.split("\\n");
         
         // ensure creation of course in BTree
-        let mut courses = self.courses.lock().unwrap();
-        if !courses.contains_key(course_code) { courses.insert(course_code.to_string(), Course::default()); }
-        let course = courses.get_mut(course_code).unwrap();
+        let course_item = {
+            let mut courses = self.courses.write().unwrap();
+            courses
+                .entry(course_code.to_string())
+                .or_insert_with(|| Arc::new(RwLock::new(Course::default())))
+                .clone()
+        };
+        let mut course = course_item.write().unwrap();
 
         // create Course Struct
         course.course_id = course_code.to_string();
@@ -379,15 +405,71 @@ impl CourseCatalog {
         for line in additional_information {
             course.additional_information.push(line.to_string());
         }
+
+        self.courses.clear_poison();
+
+        let mut courses = self.courses.write().unwrap();
+        courses.insert(course_code.to_string(), course_item.clone());
+    }
+
+    pub fn search(&self, s: &str) -> Arc<Vec<Arc<RwLock<Course>>>> {
+        if let Some(results) = self.searches.read().unwrap().get(&s.to_string()) {
+            return results.clone();
+        }
+        if s == "" {
+            let results = self.courses.read().unwrap();
+            let results = results.iter().take(MAX_RESULTS).map(|v| {v.1.clone()}).collect_vec();
+            let results = Arc::new(results);
+            let mut search_cache = self.searches.write().unwrap();
+            search_cache.enqueue(s.to_string(), results.clone()).unwrap();
+            while search_cache.count() > MAX_SEARCH_CACHE {
+                search_cache.dequeue().unwrap();
+            }
+            return results;
+        }
+        let mut results: Vec<(f32, Arc<RwLock<Course>>)> = Vec::with_capacity(MAX_RESULTS);
+        let courses = self.courses.read().unwrap();
+        let courses = courses.values().cloned();
+        
+        'outer: for course in courses {
+            results.truncate(MAX_RESULTS - 1);
+            let course_read = course.read().unwrap();
+            let score = self.search_score(&course_read, s);
+            for idx in 0..results.len() {
+                let score_cmp = results.get(idx).unwrap().0;
+                if score_cmp <= score {
+                    results.insert(idx, (score, course.clone()));
+                    continue 'outer;
+                }
+            }
+            if results.len() < results.capacity() {
+                results.push((score, course.clone()));
+            }
+        }
+        let results = Arc::new(results.iter().map(|v| v.1.clone()).collect_vec());
+        let mut search_cache = self.searches.write().unwrap();
+        search_cache.enqueue(s.to_string(), results.clone()).unwrap();
+        while search_cache.count() > MAX_SEARCH_CACHE {
+            search_cache.dequeue().unwrap();
+        }
+        return results.clone();
+    }
+
+    fn search_score(&self, c: &Course, s: &str) -> f32 {
+        let result =
+            fuzzy_compare(&c.course_name.to_lowercase(), &s.to_lowercase()) * 1.0 +
+            fuzzy_compare(&c.course_id.to_lowercase(), &s.to_lowercase()) * 1.0;
+
+        return result;
     }
 
     pub fn as_json(self: &Self) -> String {
-        json!(*self.courses.lock().unwrap()).to_string()
+        json!(*self.courses.read().unwrap()).to_string()
     }
 }
 
-fn get_regex_match<'a>(re: &str, str: &'a str, i: usize) -> &'a str {
-    Regex::new(re).unwrap().captures(str).unwrap().unwrap_or_else(|| {dbg!(re, str); panic!("something went wrong");}).get(i).unwrap().as_str()
+fn get_regex_match<'a>(re: &Regex, str: &'a str, i: usize) -> &'a str {
+    re.captures(str).unwrap().unwrap_or_else(|| {dbg!(re, str); panic!("something went wrong");}).get(i).unwrap().as_str()
 }
 
 fn min(v1: f32, v2: f32) -> f32 {
