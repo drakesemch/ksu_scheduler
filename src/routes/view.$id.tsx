@@ -1,9 +1,10 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { createFileRoute, useParams } from "@tanstack/react-router";
-import { createStore } from "@tanstack/store";
+import { createStore, useSelector } from "@tanstack/react-store";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { cn } from "cn";
+import { deepmerge } from "deepmerge-ts";
 import {
 	AlertCircle,
 	Asterisk,
@@ -87,6 +88,43 @@ import {
 } from "@/types/projects";
 import type { CourseState, SemesterState } from "@/types/semesters";
 
+const store = createStore({
+	projectData: {
+		name: "",
+		semester_id: "",
+		state: "Future",
+		classes: [] as string[],
+	} satisfies ProjectData,
+	refs: {
+		previewPanel: null as ReturnType<typeof usePanelCallbackRef> | null,
+		courseSearch: {
+			searchBox: null as HTMLInputElement | null,
+			listedCourses: null as HTMLButtonElement[] | null,
+		},
+	},
+	backendData: {
+		semesters: [] as SemesterState,
+		searched_courses: [] as CourseState[1],
+	},
+	appState: {
+		projectId: "",
+		loaded: false,
+		saved: true,
+		defaultScheduleName: "",
+		sidebarCollapsed: false,
+		previewCollapsed: false,
+		courseTabSelection: "course" as "course" | "section",
+		previewTabSelection: "list" as "list" | "week",
+		courseSearch: {
+			open: false,
+			search: "",
+			isEmpty: true,
+			selection: 0,
+			animate: true,
+		},
+	},
+});
+
 export const Route = createFileRoute("/view/$id")({
 	component: HomeComponent,
 });
@@ -95,46 +133,103 @@ function HomeComponent() {
 	const { id: projectId } = useParams({
 		from: "/view/$id",
 	});
-	const [defaultScheduleName, setDefaultSemesterName] = useState<string>("");
-	const [scheduleName, setScheduleName] = useState<string>("");
-	const [selSemester, setSelSemester] = useState<string | null>("");
-	const [enrollmentState, setEnrollmentState] =
-		useState<EnrollmentState>("Future");
-	const [semesters, setSemesters] = useState<SemesterState>([]);
-	const [courses, setCourses] = useState<CourseState[1]>([]);
-	const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-	const [courseCollapsed, setCourseCollapsed] = useState(false);
-	const [previewCollapsed, setPreviewCollapsed] = useState(false);
 	const [previewPanelRef, setPreviewPanelRef] = usePanelCallbackRef();
-	const [courseTabSelection, setCourseTabSelection] = useState("courses");
-	const [previewTabSelection, setPreviewTabSelection] = useState("list");
-	const [courseDialogOpen, setCourseDialogOpen] = useState(false);
-	const [isEmptySearch, setIsEmptySearch] = useState(true);
-	const [search, setSearch] = useState("");
-	const [indexSelected, setIndexSelected] = useState(0);
-	const [animateCoursesInSearch, setAnimateCoursesInSearch] = useState(true);
-	const [saved, setSaved] = useState(true);
-	const searchBox = useRef<HTMLInputElement>(null);
-	const listedCourses = useRef<HTMLButtonElement[]>([]);
-	const hasFullyLoaded = useRef(false);
-
-	const projectData = useMemo(() => {
-		return {
-			name: scheduleName,
-			semester_id: selSemester ?? "",
-			state: enrollmentState,
-			classes: [],
-		} satisfies ProjectData;
-	}, [scheduleName, selSemester, enrollmentState]);
 
 	useEffect(() => {
-		if (!hasFullyLoaded.current) return;
-		invoke("set_project_data", {
-			id: projectId,
-			data: projectData,
+		store.setState((s) =>
+			deepmerge(s, {
+				state: {
+					projectId: projectId,
+				},
+			}),
+		);
+	}, [projectId]);
+
+	useEffect(() => {
+		store.setState((s) =>
+			deepmerge(s, {
+				refs: {
+					previewPanelRef: [previewPanelRef, setPreviewPanelRef],
+				},
+			}),
+		);
+	}, [previewPanelRef, setPreviewPanelRef]);
+
+	useEffect(() => {
+		let prevState = store.state;
+		const listener = store.subscribe((state) => {
+			if (!state.appState.loaded) return;
+			if (
+				JSON.stringify(state.projectData) ===
+				JSON.stringify(prevState.projectData)
+			)
+				return;
+			prevState = state;
+
+			store.setState((state) =>
+				deepmerge(state, {
+					appState: {
+						saved: false,
+					},
+				}),
+			);
+
+			invoke("set_project_data", {
+				id: state.appState.projectId,
+				data: state.projectData,
+			});
 		});
-		setSaved(false);
-	}, [projectId, projectData]);
+
+		return () => listener.unsubscribe();
+	}, []);
+
+	useEffect(() => {
+		let prevState = store.state;
+		const listener = store.subscribe(async (state) => {
+			if (!state.appState.loaded) return;
+			if (
+				state.projectData.semester_id === prevState.projectData.semester_id &&
+				state.appState.courseSearch.search ===
+					prevState.appState.courseSearch.search
+			)
+				return;
+			prevState = state;
+
+			const search = state.appState.courseSearch.search;
+
+			const call = await invoke<CourseState>("search_courses", {
+				semesterId: state.projectData.semester_id,
+				search: search,
+			});
+			if (call[0] !== search) return;
+
+			store.setState((state) =>
+				deepmerge(state, {
+					backendData: {
+						searched_courses: call[1],
+					},
+					refs: {
+						courseSearch: {
+							listedCourses: [],
+						},
+					},
+					appState: {
+						courseSearch: {
+							isEmpty: search.trim() === "",
+							selection: 0,
+						},
+					},
+				}),
+			);
+
+			invoke("set_project_data", {
+				id: state.appState.projectId,
+				data: state.projectData,
+			});
+		});
+
+		return () => listener.unsubscribe();
+	}, []);
 
 	useEffect(() => {
 		(async () => {
@@ -152,7 +247,17 @@ function HomeComponent() {
 	}, [search, selSemester]);
 
 	useEffect(() => {
-		listen<SemesterState>("semesters", (ev) => setSemesters(ev.payload));
+		listen<SemesterState>("semesters", (ev) => {
+			store.setState((s) =>
+				deepmerge(s, {
+					appState: {
+						backendData: {
+							semesters: ev.payload,
+						},
+					},
+				}),
+			);
+		});
 	}, []);
 
 	useEffect(() => {
