@@ -1,13 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { useHotkey } from "@tanstack/react-hotkeys";
+import { createFileRoute, useParams } from "@tanstack/react-router";
+import { createStore } from "@tanstack/store";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { cn } from "cn";
 import {
+	AlertCircle,
 	Asterisk,
 	BookBookmark,
 	BookHeart,
 	CalendarClock,
 	Check,
+	CircleCheck,
 	Coins,
 	CornerDownLeft,
 	Download,
@@ -18,13 +22,15 @@ import {
 	Plus,
 	Save,
 	Search,
+	Sigma,
 	Sparkles,
 	Square,
 	Trash,
 	Workflow,
 	X,
+	XCircle,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePanelCallbackRef } from "react-resizable-panels";
 import TabsRoot, {
 	TabsIndicator,
@@ -33,10 +39,15 @@ import TabsRoot, {
 	TabsTab,
 } from "@/components/smoothui/tabs";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Dialog,
 	DialogClose,
 	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -68,16 +79,27 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { CourseState, SemesterState } from "@/types/state";
+import {
+	type EnrollmentState,
+	enrollmentStates,
+	type ProjectData,
+	type ProjectState,
+} from "@/types/projects";
+import type { CourseState, SemesterState } from "@/types/semesters";
 
-export const Route = createFileRoute("/view")({
+export const Route = createFileRoute("/view/$id")({
 	component: HomeComponent,
 });
 
 function HomeComponent() {
+	const { id: projectId } = useParams({
+		from: "/view/$id",
+	});
 	const [defaultScheduleName, setDefaultSemesterName] = useState<string>("");
 	const [scheduleName, setScheduleName] = useState<string>("");
 	const [selSemester, setSelSemester] = useState<string | null>("");
+	const [enrollmentState, setEnrollmentState] =
+		useState<EnrollmentState>("Future");
 	const [semesters, setSemesters] = useState<SemesterState>([]);
 	const [courses, setCourses] = useState<CourseState[1]>([]);
 	const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -87,18 +109,45 @@ function HomeComponent() {
 	const [courseTabSelection, setCourseTabSelection] = useState("courses");
 	const [previewTabSelection, setPreviewTabSelection] = useState("list");
 	const [courseDialogOpen, setCourseDialogOpen] = useState(false);
+	const [isEmptySearch, setIsEmptySearch] = useState(true);
 	const [search, setSearch] = useState("");
+	const [indexSelected, setIndexSelected] = useState(0);
+	const [animateCoursesInSearch, setAnimateCoursesInSearch] = useState(true);
+	const [saved, setSaved] = useState(true);
+	const searchBox = useRef<HTMLInputElement>(null);
+	const listedCourses = useRef<HTMLButtonElement[]>([]);
+	const hasFullyLoaded = useRef(false);
+
+	const projectData = useMemo(() => {
+		return {
+			name: scheduleName,
+			semester_id: selSemester ?? "",
+			state: enrollmentState,
+			classes: [],
+		} satisfies ProjectData;
+	}, [scheduleName, selSemester, enrollmentState]);
+
+	useEffect(() => {
+		if (!hasFullyLoaded.current) return;
+		invoke("set_project_data", {
+			id: projectId,
+			data: projectData,
+		});
+		setSaved(false);
+	}, [projectId, projectData]);
 
 	useEffect(() => {
 		(async () => {
+			if (selSemester === "") return;
 			const call = await invoke<CourseState>("search_courses", {
 				semesterId: selSemester ?? "",
 				search,
 			});
 			if (call[0] !== search) return;
-			setCourses(
-				call[1],
-			);
+			setIsEmptySearch(search.trim() === "");
+			listedCourses.current = [];
+			setCourses(call[1]);
+			setIndexSelected(0);
 		})();
 	}, [search, selSemester]);
 
@@ -107,17 +156,70 @@ function HomeComponent() {
 	}, []);
 
 	useEffect(() => {
+		if (projectId === "" || semesters.length === 0 || hasFullyLoaded.current)
+			return;
+		listen<ProjectState>("projects", (ev) => {
+			const project = ev.payload.find((p) => p.id === projectId);
+			if (!project) return;
+			setSaved(project.saved);
+			setScheduleName(project.data.name ?? "");
+			setSelSemester((project.data.semester_id || semesters[0].id) ?? "");
+			setEnrollmentState(project.data.state);
+			setTimeout(() => {
+				hasFullyLoaded.current = true;
+			}, 100);
+		});
+	}, [projectId, semesters.length, semesters]);
+
+	useEffect(() => {
 		if (selSemester !== "") return;
 		setSelSemester(semesters[0]?.name.toLowerCase().replaceAll(" ", "_") ?? "");
 	}, [selSemester, semesters]);
 
 	useEffect(() => {
+		if (courses.length === 0) return;
+
+		listedCourses.current[indexSelected]?.scrollIntoView({
+			behavior: "instant",
+			block: "nearest",
+			inline: "center",
+		});
+	}, [courses.length, indexSelected]);
+
+	useEffect(() => {
+		if (animateCoursesInSearch === true) return;
+		const timeout = setTimeout(() => {
+			setAnimateCoursesInSearch(true);
+		}, 400);
+
+		return () => clearTimeout(timeout);
+	}, [animateCoursesInSearch]);
+
+	useEffect(() => {
 		setDefaultSemesterName(
-			semesters.find(
-				(s) => s?.name.toLowerCase().replaceAll(" ", "_") === selSemester,
-			)?.name ?? "",
+			`${
+				semesters.find(
+					(s) => s?.name.toLowerCase().replaceAll(" ", "_") === selSemester,
+				)?.name ?? "Unnamed"
+			} Schedule`.trim(),
 		);
 	}, [semesters, selSemester]);
+
+	useEffect(() => {
+		if (!courseDialogOpen) return;
+		const listener = (_evt: KeyboardEvent) => {
+			if (document.activeElement !== searchBox.current) {
+				searchBox.current?.focus();
+			}
+		};
+		window.addEventListener("keydown", listener);
+		return () => window.removeEventListener("keydown", listener);
+	}, [courseDialogOpen]);
+
+	useHotkey("Mod+S", () => {
+		invoke("save_project", { id: projectId });
+		setSaved(true);
+	});
 
 	const sidebar = (
 		<>
@@ -126,16 +228,57 @@ function HomeComponent() {
 					<h2 className="text-md font-bold">Schedule Details</h2>
 					{/** biome-ignore lint/a11y/noLabelWithoutControl: Input component is control */}
 					<label>
-						<span className="text-xs text-muted-foreground pb-1">Label</span>
+						<span className="text-xs text-muted-foreground pb-1">
+							Schedule Name
+						</span>
 						<Input
-							placeholder={`${defaultScheduleName ?? ""} Schedule`.trim()}
+							placeholder={defaultScheduleName ?? ""}
 							className="text-sm h-8"
 							onDoubleClick={() =>
 								scheduleName === "" && setScheduleName(defaultScheduleName)
 							}
 							value={scheduleName}
 							onChange={(e) => setScheduleName(e.target.value)}
+							autoCapitalize="none"
+							autoCorrect="off"
+							autoComplete="off"
+							spellCheck={false}
 						/>
+					</label>
+					{/** biome-ignore lint/a11y/noLabelWithoutControl: Select component is control */}
+					<label>
+						<span className="text-xs text-muted-foreground pb-1">
+							Planning State
+						</span>
+						<Select
+							items={enrollmentStates.map((s) => ({
+								label: (
+									<>
+										<s.icon /> {s.label}
+									</>
+								),
+								value: s.id,
+							}))}
+							value={enrollmentState}
+							onValueChange={(v) => setEnrollmentState(v || "Future")}
+						>
+							<SelectTrigger
+								className={cn("w-full", semesters.length === 0 && "hidden")}
+							>
+								<SelectValue placeholder="Spring 1970" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectGroup>
+									{enrollmentStates.map((s) => (
+										<SelectItem key={s.id} value={s.id}>
+											<div className="flex items-center gap-1.5">
+												<s.icon /> {s.label}
+											</div>
+										</SelectItem>
+									))}
+								</SelectGroup>
+							</SelectContent>
+						</Select>
 					</label>
 					{/** biome-ignore lint/a11y/noLabelWithoutControl: Select component is control */}
 					<label>
@@ -163,7 +306,20 @@ function HomeComponent() {
 												key={s.name.toLowerCase().replaceAll(" ", "_")}
 												value={s.name.toLowerCase().replaceAll(" ", "_")}
 											>
-												{s.name}
+												<div className="text-xs -mr-0.5 text-muted-foreground h-full my-auto">
+													{(() => {
+														switch (s.download_state) {
+															case "Downloaded":
+																return <CircleCheck />;
+															case "Downloading":
+															case "Queued":
+																return <Spinner />;
+															case "None":
+																return <XCircle className="opacity-0" />;
+														}
+													})()}
+												</div>
+												<span>{s.name}</span>
 											</SelectItem>
 										))}
 									</SelectGroup>
@@ -171,7 +327,7 @@ function HomeComponent() {
 							</Select>
 						</div>
 					</label>
-					<div className="flex items-center justify-between -mt-1">
+					<div className="flex items-center justify-between -mt-1 -mb-2">
 						<span className="text-xs text-muted-foreground pl-2 flex items-center gap-1">
 							{(() => {
 								switch (
@@ -256,7 +412,7 @@ function HomeComponent() {
 							})()}
 						</Button>
 					</div>
-					<Separator />
+					<Separator className="mt-2" />
 				</div>
 			</ScrollArea>
 			<div className="border-t p-2 flex items-center justify-between">
@@ -266,20 +422,63 @@ function HomeComponent() {
 							<Button
 								variant="ghost"
 								size="sm"
-								className="text-xs text-muted-foreground"
+								onClick={() => {
+									invoke("save_project", { id: projectId });
+									setSaved(true);
+								}}
+								disabled={saved}
 							>
-								<Save /> Saved
+								{saved ? (
+									<>
+										<Check /> Saved
+									</>
+								) : (
+									<>
+										<Save /> Save
+									</>
+								)}
 							</Button>
 						}
 					/>
-					<TooltipContent side="right">Auto Saves to Disk</TooltipContent>
+					<TooltipContent side="right">
+						Save{saved && "d"} to Disk
+					</TooltipContent>
 				</Tooltip>
 				<Tooltip>
 					<TooltipTrigger
 						render={
-							<Button size="sm" variant="destructive">
-								Delete <Trash />
-							</Button>
+							<Dialog>
+								<DialogTrigger
+									render={<Button size="sm" variant="destructive" />}
+								>
+									Delete <Trash />
+								</DialogTrigger>
+								<DialogContent className="w-[max(calc(100vw-2rem),80ch)]">
+									<DialogHeader>
+										<DialogTitle className="text-lg font-black">
+											Delete "{scheduleName || defaultScheduleName}"?
+										</DialogTitle>
+										<DialogDescription>
+											This action is irreversible!
+										</DialogDescription>
+									</DialogHeader>
+									<DialogFooter>
+										<DialogClose>
+											<Button variant="secondary">
+												<X /> Cancel
+											</Button>
+										</DialogClose>
+										<Button
+											variant="destructive"
+											onClick={async () =>
+												await invoke("delete_project", { id: projectId })
+											}
+										>
+											<Trash /> Delete Forever
+										</Button>
+									</DialogFooter>
+								</DialogContent>
+							</Dialog>
 						}
 					/>
 					<TooltipContent side="left">Delete Schedule</TooltipContent>
@@ -334,7 +533,14 @@ function HomeComponent() {
 		<Dialog open={courseDialogOpen} onOpenChange={setCourseDialogOpen}>
 			<DialogTrigger
 				render={
-					<Button variant="secondary" size="sm">
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={
+							semesters.find((s) => s.id === selSemester)?.download_state !==
+							"Downloaded"
+						}
+					>
 						Add Class <Plus />
 					</Button>
 				}
@@ -346,19 +552,78 @@ function HomeComponent() {
 					</InputGroupAddon>
 					<InputGroupInput
 						autoFocus
-						className="p-4 border-none bg-transparent flex-[unset] font-mono pr-0!"
+						className="p-0 pl-4 border-none bg-transparent flex-[unset] font-mono h-8! pr-0!"
 						placeholder="Search for a class..."
 						value={search}
 						style={{
-							width: `calc(0.5rem + ${search.length || 21}ch)`
+							width: `calc(0.5rem + ${search.length || 21}ch)`,
 						}}
+						onKeyDown={(evt) => {
+							let managed = true;
+							switch (evt.key) {
+								case "Home":
+									setIndexSelected(0);
+									break;
+								case "End":
+									setIndexSelected(courses.length - 1);
+									break;
+								case "ArrowUp":
+									setIndexSelected(
+										(indexSelected - 1 + courses.length) % courses.length,
+									);
+									break;
+								case "ArrowDown":
+									setIndexSelected(
+										(indexSelected + 1 + courses.length) % courses.length,
+									);
+									break;
+								default:
+									managed = false;
+									break;
+							}
+							if (managed) evt.preventDefault();
+							setAnimateCoursesInSearch(false);
+						}}
+						autoCapitalize="none"
+						autoCorrect="off"
+						autoComplete="off"
+						spellCheck={false}
 						onChange={(v) => setSearch(v.target.value)}
+						ref={searchBox}
 					/>
 					<InputGroupAddon
 						align="inline-end"
-						className="flex-1 text-left! justify-start font-mono pl-0"
+						className="flex-1 text-left! justify-start font-mono pl-0 -translate-x-0.5"
 					>
-						After text
+						<div
+							className="max-w-full truncate"
+							// biome-ignore lint/security/noDangerouslySetInnerHtml: OK
+							dangerouslySetInnerHTML={{
+								__html: (() => {
+									const c = courses[indexSelected];
+									if (search.trim() === "" || isEmptySearch || !c) {
+										return "";
+									}
+									const selectedLabel = `${c.course_id}: ${c.course_name}`;
+
+									if (
+										selectedLabel.toLowerCase().startsWith(search.toLowerCase())
+									) {
+										return selectedLabel
+											.replace(
+												new RegExp(search.replaceAll("\\", "\\\\"), "i"),
+												"",
+											)
+											.replaceAll(" ", "&nbsp;");
+									} else {
+										return `${search.endsWith(" ") ? "" : " "}— ${selectedLabel}`.replaceAll(
+											" ",
+											"&nbsp;",
+										);
+									}
+								})(),
+							}}
+						/>
 					</InputGroupAddon>
 					<InputGroupAddon align="inline-end" className="text-xs px-3.5">
 						<Tooltip>
@@ -381,51 +646,58 @@ function HomeComponent() {
 								side="left"
 								className="bg-muted/40 text-xs text-muted-foreground h-6"
 							>
-								Close Search{" "}
+								Close Search
 								<Kbd className="text-[0.5rem] h-4 -mr-0.5">esc</Kbd>
 							</TooltipContent>
 						</Tooltip>
 					</InputGroupAddon>
 				</InputGroup>
-				<div className="flex h-72 -my-2">
+				<div className="flex h-80 -my-2">
 					<div className="flex-1 flex flex-col gap-1 pl-2 pr-1 pt-2">
 						<span className="text-xs text-muted-foreground font-bold flex items-center gap-1 pl-1">
 							<Search className="stroke-3" /> Results
 						</span>
-						<ScrollArea className="flex flex-col w-full h-36 flex-1 pt-1 overflow-y-clip">
+						<ScrollArea
+							className="flex flex-col w-full h-36 flex-1 pt-1 overflow-y-clip [&>div]:scroll-p-2"
+							overflowEdgeThreshold={10000}
+						>
 							<div className="pr-3 flex flex-col gap-1 pb-2">
 								{courses.map((c, i) => (
 									<button
 										type="button"
-										// biome-ignore lint/suspicious/noArrayIndexKey: test
-										key={i}
+										key={c.course_id}
+										ref={(btn) => {
+											// biome-ignore lint/style/noNonNullAssertion: element is guarenteed to exist
+											listedCourses.current[i] = btn!;
+										}}
+										onClick={() => setIndexSelected(i)}
+										onDoubleClick={() =>
+											setSearch(`${c.course_id}: ${c.course_name}`)
+										}
 										className={cn(
-											"group/btn pr-4 px-2 py-2 rounded-md flex items-center gap-2 transition-all hover:bg-foreground/5",
-											i === 0 && "bg-primary/20 hover:bg-primary/30",
+											"group/btn pr-4 px-2 py-2 rounded-md flex items-center gap-2 hover:bg-foreground/5",
+											i === indexSelected &&
+												"bg-primary/20 hover:bg-primary/30",
+											animateCoursesInSearch && "transition-all",
 										)}
 									>
 										<div
 											className={cn(
-												"rounded-full w-1 shrink-0 bg-black opacity-0 group-hover/btn:h-2 group-hover/btn:opacity-20 transition-all",
-												i === 0 &&
+												"rounded-full w-1 shrink-0 bg-black opacity-0 group-hover/btn:h-2 group-hover/btn:opacity-20",
+												i === indexSelected &&
 													"bg-primary h-3 opacity-90 group-hover/btn:h-4 group-hover/btn:opacity-100",
+												animateCoursesInSearch && "transition-all",
 											)}
 										/>
-										{/** biome-ignore lint/security/noDangerouslySetInnerHtml: OK */}
-										<span className="flex-1 truncate text-start w-full" dangerouslySetInnerHTML={{__html: `${c.course_id}: ${c.course_name}`}}/>
+										<span
+											className="flex-1 truncate text-start w-full"
+											// biome-ignore lint/security/noDangerouslySetInnerHtml: safe data from rust backend
+											dangerouslySetInnerHTML={{
+												__html: `${c.course_id}: ${c.course_name}`,
+											}}
+										/>
 									</button>
 								))}
-								{/* {Array.from({ length: 30 }).map((_, i) => (
-									<button
-										type="button"
-										// biome-ignore lint/suspicious/noArrayIndexKey: test
-										key={i}
-										className={cn("group/btn pr-4 px-2 py-2 rounded-md flex items-center gap-2 transition-all hover:bg-foreground/5", i === 0 && "bg-primary/20 hover:bg-primary/30")}
-									>
-										<div className={cn("rounded-full w-1 shrink-0 bg-black opacity-0 group-hover/btn:h-2 group-hover/btn:opacity-20 transition-all", i === 0 && "bg-primary h-3 opacity-90 group-hover/btn:h-4 group-hover/btn:opacity-100")} />
-										<span className="flex-1 truncate">MATH 221: Analytic Geometry and Calculus II</span>
-									</button>
-								))} */}
 							</div>
 						</ScrollArea>
 					</div>
@@ -433,54 +705,98 @@ function HomeComponent() {
 						<span className="text-xs text-muted-foreground font-bold flex items-center gap-1">
 							<Info className="stroke-3" /> Details
 						</span>
-						<h2 className="text-xl font-bold flex items-start gap-2">
-							<BookBookmark className="stroke-3 shrink-0 mt-1.5" />{" "}
-							<span>MATH 221: Analytic Geometry and Calculus II</span>
-						</h2>
-						<span className="text-xs text-muted-foreground flex items-start gap-2">
-							<Workflow className="shrink-0 mx-1 stroke-foreground stroke-2" />
-							<div>
-								<div className="text-foreground font-bold">Section Types:</div>
-								<ol className="list-disc ml-4 mt-1">
-									<li>Lecture</li>
-									<li>Recitation</li>
-									<li>Quiz</li>
-								</ol>
-							</div>
-						</span>
-						<span className="text-xs text-muted-foreground flex items-start gap-2">
-							<Coins className="shrink-0 mx-1 stroke-foreground stroke-2" />
-							<div className="flex items-center gap-1">
-								<div className="text-foreground font-bold w-[11ch]">
-									Credit Hours:
-								</div>
-								<span className="px-1">4 credit hours</span>
-							</div>
-						</span>
-						<span className="text-xs text-muted-foreground flex items-start gap-2">
-							<Asterisk className="shrink-0 mx-1 stroke-foreground stroke-2" />
-							<div className="flex items-center gap-1 truncate">
-								<div className="text-foreground font-bold w-[11ch]">
-									K-State Core:
-								</div>
-								<Tooltip>
-									<TooltipTrigger className="border-b px-1 flex items-center gap-1">
-										K-State 8 <Info className="text-[0.5rem]" />
-									</TooltipTrigger>
-									<TooltipContent className="bg-background border">
-										K-State 8: Empirical and Quantitative Reasoning
-									</TooltipContent>
-								</Tooltip>
-							</div>
-						</span>
+						{(() => {
+							const course = courses[indexSelected];
+							const minCredHours = course?.credit_hours.min;
+							const maxCredHours = course?.credit_hours.max;
+
+							const kscRegex = /K-State (?:Core: |)(\d)/;
+
+							const kscReq = course?.additional_information.find(
+								(i) => i.search(kscRegex) !== -1,
+							);
+
+							const kscReqShort = kscReq?.match(kscRegex)?.at(1);
+
+							return (
+								<>
+									<h2 className="text-xl font-bold flex items-start gap-2">
+										<BookBookmark className="stroke-3 shrink-0 mt-1.5" />{" "}
+										<span
+											className="h-20 line-clamp-3"
+											// biome-ignore lint/security/noDangerouslySetInnerHtml: safe data from rust backend
+											dangerouslySetInnerHTML={{
+												__html: `${course?.course_id}: ${course?.course_name}`,
+											}}
+										/>
+									</h2>
+									<span className="text-xs text-muted-foreground flex items-start gap-2">
+										<Workflow className="shrink-0 mx-1 stroke-foreground stroke-2" />
+										<div>
+											<div className="text-foreground font-bold">
+												Section Types:
+											</div>
+											<ol className="list-disc ml-4 mt-1 h-16">
+												{course?.section_types.map((t) => (
+													<li key={t}>{t}</li>
+												))}
+											</ol>
+										</div>
+									</span>
+									<span className="text-xs text-muted-foreground flex items-start gap-2">
+										<Coins className="shrink-0 mx-1 stroke-foreground stroke-2" />
+										<div className="flex items-center gap-1">
+											<div className="text-foreground font-bold w-[11ch]">
+												Credit Hours:
+											</div>
+											<span className="px-1">
+												<code className="font-mono">
+													{minCredHours}
+													{minCredHours !== maxCredHours && `–${maxCredHours}`}
+												</code>{" "}
+												credit hours
+											</span>
+										</div>
+									</span>
+									<span className="text-xs text-muted-foreground flex items-start gap-2">
+										<Asterisk className="shrink-0 mx-1 stroke-foreground stroke-2" />
+										<div className="flex items-center gap-1 truncate">
+											<div className="text-foreground font-bold w-[11ch]">
+												K-State Core:
+											</div>
+											{kscReq ? (
+												<Tooltip>
+													<TooltipTrigger className="border-b px-1 flex items-center gap-1">
+														K-State Core {kscReqShort}
+														<Info className="text-[0.5rem]" />
+													</TooltipTrigger>
+													<TooltipContent className="bg-background border">
+														{kscReq}
+													</TooltipContent>
+												</Tooltip>
+											) : (
+												<Tooltip>
+													<TooltipTrigger className="border-b px-1 flex items-center gap-1">
+														None <Info className="text-[0.5rem]" />
+													</TooltipTrigger>
+													<TooltipContent className="bg-background border">
+														This course doesn't fulfil any KSC requirements
+													</TooltipContent>
+												</Tooltip>
+											)}
+										</div>
+									</span>
+								</>
+							);
+						})()}
 						<DialogClose
 							render={
 								<Button
 									variant="secondary"
 									className="mt-auto ml-auto -mr-4 rounded-lg"
 								>
-									Select{" "}
-									<Kbd className="text-primary! bg-primary/8!">
+									Select
+									<Kbd className="text-primary! bg-primary/10!">
 										<CornerDownLeft />
 									</Kbd>
 								</Button>
@@ -549,7 +865,34 @@ function HomeComponent() {
 					</p>
 				</TabsPanel>
 			</TabsRoot>
-			<div className="p-2 border-t flex justify-end">
+			<div className="p-2 border-t flex justify-between">
+				{(() => {
+					if (
+						semesters.find((s) => s.id === selSemester)?.download_state ===
+						"None"
+					) {
+						return (
+							<span className="text-xs text-destructive flex gap-1 items-center">
+								<AlertCircle /> Not Downloaded
+							</span>
+						);
+					}
+					if (
+						semesters.find((s) => s.id === selSemester)?.download_state !==
+						"Downloaded"
+					) {
+						return (
+							<span className="text-xs text-muted-foreground flex gap-1 items-center">
+								<Spinner /> Downloading...
+							</span>
+						);
+					}
+					return (
+						<span className="text-xs text-muted-foreground flex gap-1 items-center">
+							<Sigma /> 0 credit hours
+						</span>
+					);
+				})()}
 				<Tooltip>
 					<TooltipTrigger render={classSearch} />
 					<TooltipContent side="left">
@@ -676,7 +1019,7 @@ function HomeComponent() {
 					>
 						<ResizablePanel
 							id="courses"
-							minSize={210}
+							minSize={240}
 							defaultSize="50%"
 							className={cn("overflow-hidden", courseCollapsed && "opacity-0")}
 						>

@@ -12,7 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DownloadsRouteImport } from './routes/downloads'
 import { Route as LoadingRouteImport } from './routes/loading'
-import { Route as ViewRouteImport } from './routes/view'
+import { Route as ViewIdRouteImport } from './routes/view.$id'
 
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
@@ -29,9 +29,9 @@ const LoadingRoute = LoadingRouteImport.update({
   path: '/loading',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ViewRoute = ViewRouteImport.update({
-  id: '/view',
-  path: '/view',
+const ViewIdRoute = ViewIdRouteImport.update({
+  id: '/view/$id',
+  path: '/view/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -39,34 +39,34 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/downloads': typeof DownloadsRoute
   '/loading': typeof LoadingRoute
-  '/view': typeof ViewRoute
+  '/view/$id': typeof ViewIdRoute
 }
 export interface FileRoutesByTo {
   '/dashboard': typeof DashboardRoute
   '/downloads': typeof DownloadsRoute
   '/loading': typeof LoadingRoute
-  '/view': typeof ViewRoute
+  '/view/$id': typeof ViewIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/dashboard': typeof DashboardRoute
   '/downloads': typeof DownloadsRoute
   '/loading': typeof LoadingRoute
-  '/view': typeof ViewRoute
+  '/view/$id': typeof ViewIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/dashboard' | '/downloads' | '/loading' | '/view'
+  fullPaths: '/dashboard' | '/downloads' | '/loading' | '/view/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/dashboard' | '/downloads' | '/loading' | '/view'
-  id: '__root__' | '/dashboard' | '/downloads' | '/loading' | '/view'
+  to: '/dashboard' | '/downloads' | '/loading' | '/view/$id'
+  id: '__root__' | '/dashboard' | '/downloads' | '/loading' | '/view/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   DownloadsRoute: typeof DownloadsRoute
   LoadingRoute: typeof LoadingRoute
-  ViewRoute: typeof ViewRoute
+  ViewIdRoute: typeof ViewIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -92,11 +92,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoadingRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/view': {
-      id: '/view'
-      path: '/view'
-      fullPath: '/view'
-      preLoaderRoute: typeof ViewRouteImport
+    '/view/$id': {
+      id: '/view/$id'
+      path: '/view/$id'
+      fullPath: '/view/$id'
+      preLoaderRoute: typeof ViewIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -106,7 +106,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   DownloadsRoute: DownloadsRoute,
   LoadingRoute: LoadingRoute,
-  ViewRoute: ViewRoute,
+  ViewIdRoute: ViewIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

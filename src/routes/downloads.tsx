@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
-import type { SemesterState } from "@/types/state";
+import type { SemesterState } from "@/types/semesters";
 
 export const Route = createFileRoute("/downloads")({
 	component: RouteComponent,
@@ -23,9 +23,7 @@ function RouteComponent() {
 
 	return (
 		<main className="flex flex-1 flex-col max-h-[calc(100vh-2.5rem)]">
-			<ScrollArea
-				className="flex flex-col w-full h-36 flex-1 overflow-y-clip"
-			>
+			<ScrollArea className="flex flex-col w-full h-36 flex-1 overflow-y-clip">
 				{semesters.map((s) => (
 					<DownloadItem
 						key={s.name}

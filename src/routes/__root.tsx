@@ -5,8 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { platform } from "@tauri-apps/plugin-os";
 import { cn } from "cn";
 import { Minus, Square, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import useAsync from "use-async";
+import { useEffect, useRef, useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 export const Route = createRootRoute({
@@ -18,26 +17,39 @@ function WindowControls() {
 	const appWindow = getCurrentWindow();
 	const os = platform();
 	const isMac = os === "macos";
-	const { data: title } = useAsync(() => appWindow.title(), []);
-	const { data: isMax } = useAsync(() => appWindow.isMaximizable(), []);
-	const { data: isClose } = useAsync(() => appWindow.isClosable(), []);
-	const [didClick, setDidClick] = useState(false);
+	const [winTitle, setWinTitle] = useState("");
+	const [isMax, setIsMax] = useState(true);
+	const [isClose, setIsClose] = useState(false);
+	const [update, setUpdate] = useState(0);
+	const cooldown = useRef(0);
 
 	useEffect(() => {
-		listen("tauri://focus", () => {
-			invoke("window_refocus");
+		setTimeout(() => invoke("window_refocus"), 10);
+		listen("projects", () => {
+			cooldown.current++;
+			if (cooldown.current === 1) {
+				setTimeout(() => setUpdate(Math.random()), 100);
+			}
+			setTimeout(() => cooldown.current--, 100);
 		});
+
+		return () => {
+			setTimeout(() => {
+				cooldown.current = 0;
+			}, 105);
+		};
 	}, []);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: intentional side effect, forced update
 	useEffect(() => {
-		let timeout: ReturnType<typeof setTimeout> | null = null;
-		if (didClick === true) {
-			timeout = setTimeout(() => setDidClick(false), 300);
-		}
-		return () => {
-			if (timeout) clearTimeout(timeout);
-		};
-	}, [didClick]);
+		(async () => {
+			await Promise.allSettled([
+				setWinTitle(await appWindow.title()),
+				setIsMax(await appWindow.isMaximizable()),
+				setIsClose(await appWindow.isClosable()),
+			]);
+		})();
+	}, [update, appWindow]);
 
 	return (
 		<div
@@ -46,22 +58,11 @@ function WindowControls() {
 				isMac && "flex-row-reverse justify-end",
 			)}
 		>
-			{/** biome-ignore lint/a11y/noStaticElementInteractions: dragbar region */}
 			<div
 				className="font-bold py-2 px-3 flex-1 truncate pr-8"
-				onMouseDown={(evt) => {
-					if (evt.button === 0) {
-						if (didClick && isMax) {
-							appWindow.toggleMaximize();
-							setDidClick(false);
-							return;
-						}
-						appWindow.startDragging();
-						setDidClick(true);
-					}
-				}}
+				data-tauri-drag-region
 			>
-				{title}
+				{winTitle}
 			</div>
 			<div
 				className={cn(

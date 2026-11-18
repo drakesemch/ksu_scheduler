@@ -33,6 +33,8 @@ futures = "0.3.34"
 itertools = "0.15.0"
 time = "0.3.55"
 rust-fuzzy-search = "0.1.1"
+tauri-plugin-dialog = "2.8.4"
+uuid = { version = "1.29.3", features = ["v4"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

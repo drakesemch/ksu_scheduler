@@ -1,0 +1,142 @@
+use std::{
+  fs,
+  path::Path,
+  sync::{Arc, RwLock},
+  time::{SystemTime, UNIX_EPOCH},
+};
+
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
+use crate::state::SEMESTERS;
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct Project {
+  pub id: Arc<String>,
+  pub path: String,
+  pub order: RwLock<u16>,
+  pub updated: RwLock<u128>,
+  pub created: u128,
+  pub data: RwLock<ProjectData>,
+  pub saved: RwLock<bool>,
+}
+
+impl Project {
+  pub fn new(app: &AppHandle) -> Self {
+    let data_dir = app.path().app_data_dir().unwrap();
+
+    let id = uuid::Uuid::new_v4().to_string();
+
+    let project_path = Path::join(&data_dir, format!("./projects/{}.json", id));
+
+    Project {
+      id: Arc::new(id),
+      path: project_path.to_str().unwrap().to_owned(),
+      order: RwLock::new(u16::MIN),
+      created: SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis(),
+      updated: RwLock::new(
+        SystemTime::now()
+          .duration_since(UNIX_EPOCH)
+          .unwrap()
+          .as_millis(),
+      ),
+      saved: RwLock::new(true),
+      data: RwLock::new(ProjectData::default()),
+    }
+  }
+
+  pub fn open(app: &AppHandle, id: &str) -> Self {
+    let data_dir = app.path().app_data_dir().unwrap();
+
+    let project_path = Path::join(&data_dir, format!("./projects/{id}.json"));
+
+    let data = fs::read_to_string(&project_path);
+    if let Err(ref error) = data {
+      app
+        .dialog()
+        .message(format!("Unable to open project {id}:\n\n{error}"))
+        .title("KSU Scheduler Error")
+        .kind(MessageDialogKind::Error)
+        .blocking_show();
+    }
+    let data = data.unwrap();
+    let data = serde_json::from_str(data.as_str());
+    if let Err(ref error) = data {
+      app
+        .dialog()
+        .message(format!("Project {id} does not match schema:\n\n{error}"))
+        .title("KSU Scheduler Error")
+        .kind(MessageDialogKind::Error)
+        .blocking_show();
+    }
+    let data = data.unwrap();
+
+    let meta = fs::metadata(&project_path).unwrap();
+
+    Project {
+      id: Arc::new(id.to_string()),
+      path: project_path.to_str().unwrap().to_owned(),
+      order: RwLock::new(u16::MIN),
+      created: (meta.created().unwrap())
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis(),
+      updated: RwLock::new(
+        (meta.modified().unwrap())
+          .duration_since(UNIX_EPOCH)
+          .unwrap()
+          .as_millis(),
+      ),
+      saved: RwLock::new(true),
+      data: RwLock::new(data),
+    }
+  }
+
+  pub fn save_to_file(&self) {
+    fs::write(&self.path, json!(self.data).to_string()).unwrap();
+  }
+
+  pub fn remove_file(&self) {
+    fs::remove_file(&self.path).unwrap();
+  }
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct ProjectData {
+  pub name: String,
+  pub semester_id: String,
+  pub state: EnrollmentState,
+  pub classes: Vec<String>,
+}
+
+impl ProjectData {
+  pub fn default() -> Self {
+    ProjectData {
+      name: "".to_string(),
+      semester_id: SEMESTERS
+        .get()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .get(0)
+        .unwrap()
+        .id
+        .clone(),
+      state: EnrollmentState::Future,
+      classes: Vec::new(),
+    }
+  }
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub enum EnrollmentState {
+  Completed,
+  Enrolled,
+  Planned,
+  Future,
+}
