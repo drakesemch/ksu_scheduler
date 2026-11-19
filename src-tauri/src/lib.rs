@@ -99,23 +99,37 @@ async fn open_project(app: AppHandle, id: String) -> Result<(), String> {
         &label_for_build,
         WebviewUrl::App(format!("/view/{id}").into()),
       )
-      .title(if project_name != "" {
-        project_name
-      } else {
-        format!(
-          "{} Schedule — KSU Scheduler",
+      .title(format!(
+        "{} Schedule — KSU Scheduler",
+        if project_name != "" {
+          project_name
+        } else {
           SEMESTERS
             .get()
             .unwrap()
             .lock()
             .unwrap()
-            .get(0)
+            .iter()
+            .find(|s| {
+              s.id
+                == PROJECT_STATES
+                  .lock()
+                  .unwrap()
+                  .iter()
+                  .find(|p| *p.0 == id)
+                  .unwrap()
+                  .1
+                  .data
+                  .read()
+                  .unwrap()
+                  .semester_id
+            })
             .unwrap()
             .name
             .clone()
-        )
-      })
-      .min_inner_size(600.0, 500.0)
+        }
+      ))
+      .min_inner_size(700.0, 500.0)
       .inner_size(800.0, 600.0)
       .decorations(false)
       .transparent(true)
@@ -157,22 +171,23 @@ async fn set_project_data(app: AppHandle, id: String, data: ProjectData) {
     println!("set win title");
     window
       .set_title(
-        &(if data.name != "" {
-          data.clone().name
-        } else {
-          format!(
-            "{} Schedule — KSU Scheduler",
+        &(format!(
+          "{} Schedule — KSU Scheduler",
+          if data.name != "" {
+            data.clone().name
+          } else {
             SEMESTERS
               .get()
               .unwrap()
               .lock()
               .unwrap()
-              .get(0)
+              .iter()
+              .find(|s| s.id == data.clone().semester_id)
               .unwrap()
               .name
               .clone()
-          )
-        }),
+          }
+        )),
       )
       .unwrap();
   }
@@ -407,23 +422,30 @@ pub fn run() {
     })
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
-    .run(|_app, event| match event {
-      tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
-        if let tauri::RunEvent::Exit = event {
-          tauri::async_runtime::block_on(async {
-            if let Some(lock) = BROWSER.get() {
-              let cleanup = async {
-                let mut browser = lock.write().await;
-                let _ = browser.close().await;
-                let _ = browser.wait().await;
-              };
-              let _ = tokio::time::timeout(std::time::Duration::from_secs(5), cleanup).await;
-            }
-          });
-        }
+    .run(|app, event| {
+      if let tauri::RunEvent::ExitRequested { api, .. } = event {
+        api.prevent_exit();
+        shutdown_browser();
+        app.exit(0);
       }
-      _ => {}
     });
+}
+
+fn shutdown_browser() {
+  tauri::async_runtime::block_on(async {
+    if let Some(lock) = BROWSER.get() {
+      let mut browser = lock.write().await;
+
+      if let Err(error) = browser.close().await {
+        eprintln!("Failed to close Chromium: {error}");
+        return;
+      }
+
+      if let Err(error) = browser.wait().await {
+        eprintln!("Failed to wait for Chromium: {error}");
+      }
+    }
+  });
 }
 
 fn register_window_lifecycle(window: &WebviewWindow) {
@@ -507,7 +529,7 @@ async fn background_tasks(app: AppHandle) {
         .title("KSU Scheduler Error")
         .kind(MessageDialogKind::Error)
         .blocking_show();
-
+      app.exit(1);
       return;
     }
   };
@@ -579,7 +601,7 @@ async fn background_tasks(app: AppHandle) {
           .title("KSU Scheduler Error")
           .kind(MessageDialogKind::Error)
           .blocking_show();
-
+        app.exit(1);
         return;
       }
 

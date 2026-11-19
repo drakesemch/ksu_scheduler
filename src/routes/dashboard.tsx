@@ -30,10 +30,18 @@ export const Route = createFileRoute("/dashboard")({
 function HomeComponent() {
 	const [semesters, setSemesters] = useState<SemesterState>([]);
 	const [projects, setProjects] = useState<ProjectState>([]);
+	const [_update, setUpdate] = useState(0);
 
 	useEffect(() => {
 		listen<SemesterState>("semesters", (ev) => setSemesters(ev.payload));
 		listen<ProjectState>("projects", (ev) => setProjects(ev.payload));
+	}, []);
+
+	useEffect(() => {
+		const interval = setInterval(() => {
+			setUpdate(Math.random());
+		}, 30 * 10000);
+		return () => clearInterval(interval);
 	}, []);
 
 	return (

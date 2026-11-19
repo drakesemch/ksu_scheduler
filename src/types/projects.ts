@@ -1,7 +1,6 @@
 export interface Project {
 	id: string;
 	path: string;
-	order: number;
 	updated: number;
 	created: number;
 	data: ProjectData;
@@ -12,10 +11,16 @@ export interface ProjectData {
 	name: string;
 	semester_id: string;
 	state: EnrollmentState;
-	classes: string[];
+	courses: CourseData[];
 }
 
 export type EnrollmentState = "Completed" | "Enrolled" | "Planned" | "Future";
+
+export interface CourseData {
+	course_id: string;
+	credit_hours: number;
+	sections: string[];
+}
 
 export type ProjectState = Project[];
 

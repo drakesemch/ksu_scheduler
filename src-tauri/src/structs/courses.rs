@@ -225,8 +225,8 @@ static CAPACITY_REGEX: LazyLock<Regex> =
 static WAITLISTED_REGEX: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"(?<=Waitlisted: )(?:.*)").unwrap());
 
-static MAX_SEARCH_CACHE: usize = 40;
-static MAX_RESULTS: usize = 40;
+static MAX_SEARCH_CACHE: usize = 80;
+static MAX_RESULTS: usize = 80;
 
 #[derive(Debug)]
 pub struct CourseCatalog {
@@ -539,8 +539,15 @@ impl CourseCatalog {
   }
 
   fn search_score(&self, c: &Course, s: &str) -> f32 {
-    let result = fuzzy_compare(&c.course_name.to_lowercase(), &s.to_lowercase()) * 0.3
-      + fuzzy_compare(&c.course_id.to_lowercase(), &s.to_lowercase()) * 0.6;
+    let mut additional_information_score: f32 = 0.0;
+
+    for line in &c.additional_information {
+      additional_information_score += fuzzy_compare(&line, &s.to_lowercase());
+    }
+
+    let result = fuzzy_compare(&c.course_id.to_lowercase(), &s.to_lowercase()) * 0.5
+      + fuzzy_compare(&c.course_name.to_lowercase(), &s.to_lowercase()) * 0.2
+      + additional_information_score * 0.3;
 
     return result;
   }

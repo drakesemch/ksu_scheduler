@@ -16,7 +16,6 @@ use crate::state::SEMESTERS;
 pub struct Project {
   pub id: Arc<String>,
   pub path: String,
-  pub order: RwLock<u16>,
   pub updated: RwLock<u128>,
   pub created: u128,
   pub data: RwLock<ProjectData>,
@@ -34,7 +33,6 @@ impl Project {
     Project {
       id: Arc::new(id),
       path: project_path.to_str().unwrap().to_owned(),
-      order: RwLock::new(u16::MIN),
       created: SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -81,7 +79,6 @@ impl Project {
     Project {
       id: Arc::new(id.to_string()),
       path: project_path.to_str().unwrap().to_owned(),
-      order: RwLock::new(u16::MIN),
       created: (meta.created().unwrap())
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -111,7 +108,7 @@ pub struct ProjectData {
   pub name: String,
   pub semester_id: String,
   pub state: EnrollmentState,
-  pub classes: Vec<String>,
+  pub courses: Vec<CourseData>,
 }
 
 impl ProjectData {
@@ -128,7 +125,7 @@ impl ProjectData {
         .id
         .clone(),
       state: EnrollmentState::Future,
-      classes: Vec::new(),
+      courses: Vec::new(),
     }
   }
 }
@@ -139,4 +136,11 @@ pub enum EnrollmentState {
   Enrolled,
   Planned,
   Future,
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct CourseData {
+  pub course_id: String,
+  pub credit_hours: u8,
+  pub sections: Vec<String>,
 }
