@@ -822,8 +822,10 @@ function CourseSearch() {
 					/>
 					<InputGroupAddon
 						align="inline-end"
-						className="flex-1 text-left! justify-start font-mono pl-0 -translate-x-0.5"
+						className="flex-1 text-left! justify-start font-mono pl-0 -translate-x-0.5 w-full"
 					>
+						{/** biome-ignore lint/a11y/useKeyWithClickEvents: as if this were a text field... but it's not */}
+						{/** biome-ignore lint/a11y/noStaticElementInteractions: as if this were a text field... but it's not */}
 						<div
 							className="max-w-full truncate"
 							// biome-ignore lint/security/noDangerouslySetInnerHtml: OK
@@ -851,6 +853,31 @@ function CourseSearch() {
 										);
 									}
 								})(),
+							}}
+							onClick={() => {
+								searchBoxRef.current?.setSelectionRange(
+									searchBoxRef.current.value.length,
+									searchBoxRef.current.value.length,
+								);
+							}}
+							onDoubleClick={() => {
+								const c = courses[selection];
+								const autocompletedValue = `${c.course_id}: ${c.course_name}`;
+
+								if (searchBoxRef.current?.value === autocompletedValue) {
+									searchBoxRef.current?.setSelectionRange(
+										0,
+										searchBoxRef.current.value.length,
+									);
+									return;
+								}
+								updateStore({
+									appState: {
+										courseSearch: {
+											search: `${c.course_id}: ${c.course_name}`,
+										},
+									},
+								});
 							}}
 						/>
 					</InputGroupAddon>
