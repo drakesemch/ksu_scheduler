@@ -539,8 +539,8 @@ impl CourseCatalog {
   }
 
   fn search_score(&self, c: &Course, s: &str) -> f32 {
-    let result = fuzzy_compare(&c.course_name.to_lowercase(), &s.to_lowercase()) * 1.0
-      + fuzzy_compare(&c.course_id.to_lowercase(), &s.to_lowercase()) * 1.0;
+    let result = fuzzy_compare(&c.course_name.to_lowercase(), &s.to_lowercase()) * 0.3
+      + fuzzy_compare(&c.course_id.to_lowercase(), &s.to_lowercase()) * 0.6;
 
     return result;
   }

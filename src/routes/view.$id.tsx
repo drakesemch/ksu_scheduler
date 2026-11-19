@@ -4,7 +4,7 @@ import { createStore, useSelector } from "@tanstack/react-store";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { cn } from "cn";
-import { deepmerge } from "deepmerge-ts";
+import deepmerge from "deepmerge";
 import {
 	AlertCircle,
 	Asterisk,
@@ -97,10 +97,6 @@ const store = createStore({
 	} satisfies ProjectData,
 	refs: {
 		previewPanel: null as ReturnType<typeof usePanelCallbackRef> | null,
-		courseSearch: {
-			searchBox: null as HTMLInputElement | null,
-			listedCourses: null as HTMLButtonElement[] | null,
-		},
 	},
 	backendData: {
 		semesters: [] as SemesterState,
@@ -113,7 +109,7 @@ const store = createStore({
 		defaultScheduleName: "",
 		sidebarCollapsed: false,
 		previewCollapsed: false,
-		selectionTabSelection: "course" as "course" | "section",
+		selectionTabSelection: "courses" as "courses" | "sections",
 		previewTabSelection: "list" as "list" | "week",
 		courseSearch: {
 			open: false,
@@ -142,7 +138,7 @@ function updateStore(
 			typeof newS === "function"
 				? (newS(s) as typeof store.state)
 				: (newS as typeof store.state),
-			{ arrayMerge: (_: unknown[], n: unknown[]) => n },
+			{ arrayMerge: (_, n) => n },
 		),
 	);
 }
@@ -232,11 +228,6 @@ function HomeComponent() {
 				backendData: {
 					coursesSearched: call[1],
 				},
-				refs: {
-					courseSearch: {
-						listedCourses: [],
-					},
-				},
 				appState: {
 					courseSearch: {
 						quieriedEmpty: search.trim() === "",
@@ -248,29 +239,6 @@ function HomeComponent() {
 			invoke("set_project_data", {
 				id: state.appState.projectId,
 				data: state.projectData,
-			});
-		});
-
-		return () => listener.unsubscribe();
-	}, []);
-
-	useEffect(() => {
-		let prevState = store.state;
-		const listener = store.subscribe(async (state) => {
-			if (!state.appState.loaded) return;
-			if (
-				state.appState.courseSearch.selection ===
-				prevState.appState.courseSearch.selection
-			)
-				return;
-			prevState = state;
-
-			state.refs.courseSearch.listedCourses?.[
-				state.appState.courseSearch.selection
-			]?.scrollIntoView({
-				behavior: "instant",
-				block: "nearest",
-				inline: "center",
 			});
 		});
 
@@ -304,38 +272,6 @@ function HomeComponent() {
 
 		return () => {
 			if (timeout) clearTimeout(timeout);
-			listener.unsubscribe();
-		};
-	}, []);
-
-	useEffect(() => {
-		const keydownListener = (_evt: KeyboardEvent) => {
-			const searchBox = store.state.refs.courseSearch.searchBox;
-			if (document.activeElement !== searchBox) {
-				searchBox?.focus();
-			}
-		};
-
-		let prevState = store.state;
-		const listener = store.subscribe(async (state) => {
-			if (!state.appState.loaded) return;
-			if (
-				state.appState.courseSearch.open ===
-				prevState.appState.courseSearch.open
-			)
-				return;
-			prevState = state;
-
-			if (state.appState.courseSearch.open === false) {
-				window.removeEventListener("keydown", keydownListener);
-				return;
-			}
-
-			window.addEventListener("keydown", keydownListener);
-		});
-
-		return () => {
-			window.removeEventListener("keydown", keydownListener);
 			listener.unsubscribe();
 		};
 	}, []);
@@ -759,6 +695,30 @@ function CourseSearch() {
 	// Project Data
 	const selectedSemester = useSelector(store, (s) => s.projectData.semester_id);
 
+	const searchBoxRef = useRef<HTMLInputElement>(null);
+	const buttonRefs = useRef<HTMLButtonElement[]>([]);
+
+	useEffect(() => {
+		buttonRefs.current[selection]?.scrollIntoView({
+			behavior: "instant",
+			block: "nearest",
+			inline: "center",
+		});
+	}, [selection]);
+
+	useEffect(() => {
+		if (!dialogOpen) return;
+
+		const keydownListener = (_evt: KeyboardEvent) => {
+			if (document.activeElement !== searchBoxRef.current) {
+				searchBoxRef.current?.focus();
+			}
+		};
+		window.addEventListener("keydown", keydownListener);
+
+		return () => window.removeEventListener("keydown", keydownListener);
+	}, [dialogOpen]);
+
 	return (
 		<Dialog
 			open={dialogOpen}
@@ -858,15 +818,7 @@ function CourseSearch() {
 								},
 							})
 						}
-						ref={(r) =>
-							updateStore({
-								refs: {
-									courseSearch: {
-										searchBox: r,
-									},
-								},
-							} as StoreUpdateParam)
-						}
+						ref={searchBoxRef}
 					/>
 					<InputGroupAddon
 						align="inline-end"
@@ -943,21 +895,10 @@ function CourseSearch() {
 									<button
 										type="button"
 										key={c.course_id}
-										ref={(btn) =>
-											updateStore(
-												(s) =>
-													({
-														refs: {
-															courseSearch: {
-																listedCourses: [
-																	...(s.refs.courseSearch.listedCourses ?? []),
-																	btn,
-																],
-															},
-														},
-													}) as StoreUpdateParam,
-											)
-										}
+										ref={(btn) => {
+											// biome-ignore lint/style/noNonNullAssertion: button guarenteed to exist
+											buttonRefs.current[i] = btn!;
+										}}
 										onClick={() =>
 											updateStore({
 												appState: { courseSearch: { selection: i } },
@@ -1135,7 +1076,7 @@ function SelectionPanel() {
 				<TabsList variant="underline">
 					<TabsTab
 						value="courses"
-						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-4 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
+						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
 					>
 						<Tooltip>
 							<TooltipTrigger
@@ -1153,7 +1094,7 @@ function SelectionPanel() {
 					</TabsTab>
 					<TabsTab
 						value="sections"
-						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-4 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
+						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
 					>
 						<Tooltip>
 							<TooltipTrigger
@@ -1273,7 +1214,7 @@ function PreviewPanel() {
 				<TabsList variant="underline">
 					<TabsTab
 						value="list"
-						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-4 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
+						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
 					>
 						<Tooltip>
 							<TooltipTrigger
@@ -1291,7 +1232,7 @@ function PreviewPanel() {
 					</TabsTab>
 					<TabsTab
 						value="week"
-						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-4 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
+						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
 					>
 						<Tooltip>
 							<TooltipTrigger
