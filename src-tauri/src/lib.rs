@@ -423,9 +423,7 @@ pub fn run() {
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app, event| {
-      if let tauri::RunEvent::ExitRequested { api, .. } = event {
-        api.prevent_exit();
-        shutdown_browser();
+      if let tauri::RunEvent::ExitRequested { .. } = event {
         app.exit(0);
       }
     });
@@ -465,18 +463,7 @@ fn register_window_lifecycle(window: &WebviewWindow) {
           let _ = window_handle.hide();
         }
       } else {
-        tauri::async_runtime::block_on(async {
-          if let Some(lock) = BROWSER.get() {
-            let cleanup = async {
-              let mut browser = lock.write().await;
-              let _ = browser.close().await;
-              let _ = browser.wait().await;
-            };
-            let _ = tokio::time::timeout(std::time::Duration::from_secs(5), cleanup).await;
-            println!("final");
-          }
-        });
-        api.prevent_close();
+        shutdown_browser();
         app.exit(0);
       }
     }
