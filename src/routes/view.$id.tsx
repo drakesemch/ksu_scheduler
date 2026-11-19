@@ -92,7 +92,7 @@ const store = createStore({
 	projectData: {
 		name: "",
 		semester_id: "",
-		state: "Future",
+		state: "Future" as EnrollmentState,
 		classes: [] as string[],
 	} satisfies ProjectData,
 	refs: {
@@ -104,7 +104,7 @@ const store = createStore({
 	},
 	backendData: {
 		semesters: [] as SemesterState,
-		searched_courses: [] as CourseState[1],
+		coursesSearched: [] as CourseState[1],
 	},
 	appState: {
 		projectId: "",
@@ -113,17 +113,48 @@ const store = createStore({
 		defaultScheduleName: "",
 		sidebarCollapsed: false,
 		previewCollapsed: false,
-		courseTabSelection: "course" as "course" | "section",
+		selectionTabSelection: "course" as "course" | "section",
 		previewTabSelection: "list" as "list" | "week",
 		courseSearch: {
 			open: false,
 			search: "",
-			isEmpty: true,
+			quieriedEmpty: true,
 			selection: 0,
 			animate: true,
 		},
 	},
 });
+
+type DeepPartial<T> = T extends object
+	? {
+			[P in keyof T]?: DeepPartial<T[P]>;
+		}
+	: T;
+
+type StoreUpdateParam = DeepPartial<typeof store.state>;
+
+function updateStore(
+	newS: StoreUpdateParam | ((s: typeof store.state) => StoreUpdateParam),
+) {
+	return store.setState((s) =>
+		deepmerge(
+			s,
+			typeof newS === "function"
+				? (newS(s) as typeof store.state)
+				: (newS as typeof store.state),
+			{ arrayMerge: (_: unknown[], n: unknown[]) => n },
+		),
+	);
+}
+
+function save() {
+	invoke("save_project", { id: store.state.appState.projectId });
+	updateStore({
+		appState: {
+			saved: true,
+		},
+	});
+}
 
 export const Route = createFileRoute("/view/$id")({
 	component: HomeComponent,
@@ -136,23 +167,19 @@ function HomeComponent() {
 	const [previewPanelRef, setPreviewPanelRef] = usePanelCallbackRef();
 
 	useEffect(() => {
-		store.setState((s) =>
-			deepmerge(s, {
-				state: {
-					projectId: projectId,
-				},
-			}),
-		);
+		updateStore({
+			appState: {
+				projectId: projectId,
+			},
+		});
 	}, [projectId]);
 
 	useEffect(() => {
-		store.setState((s) =>
-			deepmerge(s, {
-				refs: {
-					previewPanelRef: [previewPanelRef, setPreviewPanelRef],
-				},
-			}),
-		);
+		updateStore({
+			refs: {
+				previewPanel: [previewPanelRef, setPreviewPanelRef],
+			},
+		});
 	}, [previewPanelRef, setPreviewPanelRef]);
 
 	useEffect(() => {
@@ -166,13 +193,11 @@ function HomeComponent() {
 				return;
 			prevState = state;
 
-			store.setState((state) =>
-				deepmerge(state, {
-					appState: {
-						saved: false,
-					},
-				}),
-			);
+			updateStore({
+				appState: {
+					saved: false,
+				},
+			});
 
 			invoke("set_project_data", {
 				id: state.appState.projectId,
@@ -203,24 +228,22 @@ function HomeComponent() {
 			});
 			if (call[0] !== search) return;
 
-			store.setState((state) =>
-				deepmerge(state, {
-					backendData: {
-						searched_courses: call[1],
+			updateStore({
+				backendData: {
+					coursesSearched: call[1],
+				},
+				refs: {
+					courseSearch: {
+						listedCourses: [],
 					},
-					refs: {
-						courseSearch: {
-							listedCourses: [],
-						},
+				},
+				appState: {
+					courseSearch: {
+						quieriedEmpty: search.trim() === "",
+						selection: 0,
 					},
-					appState: {
-						courseSearch: {
-							isEmpty: search.trim() === "",
-							selection: 0,
-						},
-					},
-				}),
-			);
+				},
+			});
 
 			invoke("set_project_data", {
 				id: state.appState.projectId,
@@ -232,101 +255,225 @@ function HomeComponent() {
 	}, []);
 
 	useEffect(() => {
-		(async () => {
-			if (selSemester === "") return;
-			const call = await invoke<CourseState>("search_courses", {
-				semesterId: selSemester ?? "",
-				search,
+		let prevState = store.state;
+		const listener = store.subscribe(async (state) => {
+			if (!state.appState.loaded) return;
+			if (
+				state.appState.courseSearch.selection ===
+				prevState.appState.courseSearch.selection
+			)
+				return;
+			prevState = state;
+
+			state.refs.courseSearch.listedCourses?.[
+				state.appState.courseSearch.selection
+			]?.scrollIntoView({
+				behavior: "instant",
+				block: "nearest",
+				inline: "center",
 			});
-			if (call[0] !== search) return;
-			setIsEmptySearch(search.trim() === "");
-			listedCourses.current = [];
-			setCourses(call[1]);
-			setIndexSelected(0);
-		})();
-	}, [search, selSemester]);
+		});
+
+		return () => listener.unsubscribe();
+	}, []);
+
+	useEffect(() => {
+		let timeout: ReturnType<typeof setTimeout> | null = null;
+		let prevState = store.state;
+		const listener = store.subscribe(async (state) => {
+			if (!state.appState.loaded) return;
+			if (
+				state.appState.courseSearch.animate ===
+					prevState.appState.courseSearch.animate ||
+				state.appState.courseSearch.animate === false
+			)
+				return;
+			prevState = state;
+			if (timeout) clearTimeout(timeout);
+
+			timeout = setTimeout(() => {
+				updateStore({
+					appState: {
+						courseSearch: {
+							animate: true,
+						},
+					},
+				});
+			}, 400);
+		});
+
+		return () => {
+			if (timeout) clearTimeout(timeout);
+			listener.unsubscribe();
+		};
+	}, []);
+
+	useEffect(() => {
+		const keydownListener = (_evt: KeyboardEvent) => {
+			const searchBox = store.state.refs.courseSearch.searchBox;
+			if (document.activeElement !== searchBox) {
+				searchBox?.focus();
+			}
+		};
+
+		let prevState = store.state;
+		const listener = store.subscribe(async (state) => {
+			if (!state.appState.loaded) return;
+			if (
+				state.appState.courseSearch.open ===
+				prevState.appState.courseSearch.open
+			)
+				return;
+			prevState = state;
+
+			if (state.appState.courseSearch.open === false) {
+				window.removeEventListener("keydown", keydownListener);
+				return;
+			}
+
+			window.addEventListener("keydown", keydownListener);
+		});
+
+		return () => {
+			window.removeEventListener("keydown", keydownListener);
+			listener.unsubscribe();
+		};
+	}, []);
 
 	useEffect(() => {
 		listen<SemesterState>("semesters", (ev) => {
-			store.setState((s) =>
-				deepmerge(s, {
-					appState: {
-						backendData: {
-							semesters: ev.payload,
-						},
+			const semesters = ev.payload;
+			updateStore((s) => {
+				const semester_id =
+					s.projectData.semester_id || semesters.at(0)?.id || "";
+				return {
+					backendData: {
+						semesters: semesters,
 					},
-				}),
-			);
+					projectData: {
+						semester_id: semester_id,
+					},
+					appState: {
+						defaultScheduleName: `${semesters.find((s) => s.id === semester_id)?.name ?? "Untitled"} Schedule`,
+					},
+				};
+			});
 		});
 	}, []);
 
 	useEffect(() => {
-		if (projectId === "" || semesters.length === 0 || hasFullyLoaded.current)
-			return;
 		listen<ProjectState>("projects", (ev) => {
-			const project = ev.payload.find((p) => p.id === projectId);
-			if (!project) return;
-			setSaved(project.saved);
-			setScheduleName(project.data.name ?? "");
-			setSelSemester((project.data.semester_id || semesters[0].id) ?? "");
-			setEnrollmentState(project.data.state);
-			setTimeout(() => {
-				hasFullyLoaded.current = true;
-			}, 100);
+			if (store.state.appState.loaded) return;
+			const project = ev.payload.find(
+				(p) => p.id === store.state.appState.projectId,
+			);
+			updateStore({
+				appState: {
+					saved: project?.saved ?? true,
+					loaded: true,
+				},
+				projectData: project?.data ?? undefined,
+			});
 		});
-	}, [projectId, semesters.length, semesters]);
+	}, []);
 
-	useEffect(() => {
-		if (selSemester !== "") return;
-		setSelSemester(semesters[0]?.name.toLowerCase().replaceAll(" ", "_") ?? "");
-	}, [selSemester, semesters]);
+	useHotkey("Mod+S", save);
 
-	useEffect(() => {
-		if (courses.length === 0) return;
+	const sidebarCollapsed = useSelector(
+		store,
+		(s) => s.appState.sidebarCollapsed,
+	);
+	const previewCollapsed = useSelector(
+		store,
+		(s) => s.appState.previewCollapsed,
+	);
 
-		listedCourses.current[indexSelected]?.scrollIntoView({
-			behavior: "instant",
-			block: "nearest",
-			inline: "center",
-		});
-	}, [courses.length, indexSelected]);
+	return (
+		<main className="flex flex-1">
+			<ResizablePanelGroup
+				orientation="horizontal"
+				onLayoutChange={(l) => {
+					updateStore({
+						appState: {
+							sidebarCollapsed: Object.values(l)[0] <= 10,
+						},
+					});
+				}}
+			>
+				<ResizablePanel
+					id="sidebar"
+					minSize={240}
+					maxSize={500}
+					defaultSize={250}
+					collapsible
+					collapsedSize={8}
+					className={cn(
+						"overflow-hidden! gap-2 flex flex-col",
+						sidebarCollapsed && "opacity-0",
+					)}
+				>
+					<Sidebar />
+				</ResizablePanel>
+				<ResizableHandle withHandle />
+				<ResizablePanel
+					minSize={400}
+					className="overflow-hidden gap-2 flex flex-col"
+				>
+					<ResizablePanelGroup
+						orientation="horizontal"
+						onLayoutChange={(l) =>
+							updateStore({
+								appState: {
+									previewCollapsed: Object.values(l)[1] <= 10,
+								},
+							})
+						}
+					>
+						<ResizablePanel
+							id="courses"
+							minSize={240}
+							defaultSize="50%"
+							className={cn("overflow-hidden")}
+						>
+							<SelectionPanel />
+						</ResizablePanel>
+						<ResizableHandle withHandle />
+						<ResizablePanel
+							id="preview"
+							panelRef={setPreviewPanelRef}
+							minSize={170}
+							defaultSize="50%"
+							collapsible
+							collapsedSize={8}
+							className={cn("overflow-hidden", previewCollapsed && "opacity-0")}
+						>
+							<PreviewPanel />
+						</ResizablePanel>
+					</ResizablePanelGroup>
+				</ResizablePanel>
+			</ResizablePanelGroup>
+		</main>
+	);
+}
 
-	useEffect(() => {
-		if (animateCoursesInSearch === true) return;
-		const timeout = setTimeout(() => {
-			setAnimateCoursesInSearch(true);
-		}, 400);
+function Sidebar() {
+	// App State
+	const projectId = useSelector(store, (s) => s.appState.projectId);
+	const saved = useSelector(store, (s) => s.appState.saved);
 
-		return () => clearTimeout(timeout);
-	}, [animateCoursesInSearch]);
+	// Backend Data
+	const semesters = useSelector(store, (s) => s.backendData.semesters);
 
-	useEffect(() => {
-		setDefaultSemesterName(
-			`${
-				semesters.find(
-					(s) => s?.name.toLowerCase().replaceAll(" ", "_") === selSemester,
-				)?.name ?? "Unnamed"
-			} Schedule`.trim(),
-		);
-	}, [semesters, selSemester]);
+	// Project Data
+	const name = useSelector(store, (s) => s.projectData.name);
+	const defaultScheduleName = useSelector(
+		store,
+		(s) => s.appState.defaultScheduleName,
+	);
+	const state = useSelector(store, (s) => s.projectData.state);
+	const selectedSemester = useSelector(store, (s) => s.projectData.semester_id);
 
-	useEffect(() => {
-		if (!courseDialogOpen) return;
-		const listener = (_evt: KeyboardEvent) => {
-			if (document.activeElement !== searchBox.current) {
-				searchBox.current?.focus();
-			}
-		};
-		window.addEventListener("keydown", listener);
-		return () => window.removeEventListener("keydown", listener);
-	}, [courseDialogOpen]);
-
-	useHotkey("Mod+S", () => {
-		invoke("save_project", { id: projectId });
-		setSaved(true);
-	});
-
-	const sidebar = (
+	return (
 		<>
 			<ScrollArea className="flex flex-col w-full h-36 flex-1 overflow-y-clip">
 				<div className="p-2">
@@ -339,11 +486,11 @@ function HomeComponent() {
 						<Input
 							placeholder={defaultScheduleName ?? ""}
 							className="text-sm h-8"
-							onDoubleClick={() =>
-								scheduleName === "" && setScheduleName(defaultScheduleName)
+							onDoubleClick={() => name === "" && store}
+							value={name}
+							onChange={(e) =>
+								updateStore({ projectData: { name: e.target.value } })
 							}
-							value={scheduleName}
-							onChange={(e) => setScheduleName(e.target.value)}
 							autoCapitalize="none"
 							autoCorrect="off"
 							autoComplete="off"
@@ -364,8 +511,10 @@ function HomeComponent() {
 								),
 								value: s.id,
 							}))}
-							value={enrollmentState}
-							onValueChange={(v) => setEnrollmentState(v || "Future")}
+							value={state}
+							onValueChange={(v) =>
+								updateStore({ projectData: { state: v || "Future" } })
+							}
 						>
 							<SelectTrigger
 								className={cn("w-full", semesters.length === 0 && "hidden")}
@@ -395,8 +544,14 @@ function HomeComponent() {
 									label: s.name,
 									value: s.name.toLowerCase().replaceAll(" ", "_"),
 								}))}
-								value={selSemester}
-								onValueChange={setSelSemester}
+								value={selectedSemester}
+								onValueChange={(v) =>
+									updateStore({
+										projectData: {
+											semester_id: v || semesters.at(0)?.id || "",
+										},
+									})
+								}
 								disabled={semesters.length === 0}
 							>
 								<SelectTrigger
@@ -436,11 +591,8 @@ function HomeComponent() {
 						<span className="text-xs text-muted-foreground pl-2 flex items-center gap-1">
 							{(() => {
 								switch (
-									semesters.find(
-										(sem) =>
-											sem.name.toLowerCase().replaceAll(" ", "_") ===
-											selSemester,
-									)?.download_state
+									semesters.find((sem) => sem.id === selectedSemester)
+										?.download_state
 								) {
 									case "Downloaded":
 										return (
@@ -474,8 +626,7 @@ function HomeComponent() {
 							className="text-xs"
 							onClick={() => {
 								const sem = semesters.find(
-									(sem) =>
-										sem.name.toLowerCase().replaceAll(" ", "_") === selSemester,
+									(sem) => sem.id === selectedSemester,
 								);
 								const stop =
 									sem?.download_state === "Queued" ||
@@ -488,11 +639,8 @@ function HomeComponent() {
 						>
 							{(() => {
 								switch (
-									semesters.find(
-										(sem) =>
-											sem.name.toLowerCase().replaceAll(" ", "_") ===
-											selSemester,
-									)?.download_state
+									semesters.find((sem) => sem.id === selectedSemester)
+										?.download_state
 								) {
 									case "Downloaded":
 										return (
@@ -527,10 +675,7 @@ function HomeComponent() {
 							<Button
 								variant="ghost"
 								size="sm"
-								onClick={() => {
-									invoke("save_project", { id: projectId });
-									setSaved(true);
-								}}
+								onClick={() => save}
 								disabled={saved}
 							>
 								{saved ? (
@@ -561,7 +706,7 @@ function HomeComponent() {
 								<DialogContent className="w-[max(calc(100vw-2rem),80ch)]">
 									<DialogHeader>
 										<DialogTitle className="text-lg font-black">
-											Delete "{scheduleName || defaultScheduleName}"?
+											Delete "{name || defaultScheduleName}"?
 										</DialogTitle>
 										<DialogDescription>
 											This action is irreversible!
@@ -591,59 +736,44 @@ function HomeComponent() {
 			</div>
 		</>
 	);
+}
 
-	const courseTabList = (
-		<>
-			<TabsTab
-				value="courses"
-				className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-4 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
-			>
-				<Tooltip>
-					<TooltipTrigger
-						render={
-							<span className="flex items-center gap-1">
-								<BookHeart />
-								<span data-label>Courses</span>
-							</span>
-						}
-					/>
-					<TooltipContent side="bottom" sideOffset={16}>
-						Courses <Kbd>c</Kbd>
-					</TooltipContent>
-				</Tooltip>
-			</TabsTab>
-			<TabsTab
-				value="sections"
-				className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-4 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
-			>
-				<Tooltip>
-					<TooltipTrigger
-						render={
-							<span className="flex items-center gap-1">
-								<ListClock />
-								<span data-label>Sections</span>
-							</span>
-						}
-					/>
-					<TooltipContent side="bottom" sideOffset={16}>
-						Sections <Kbd>s</Kbd>
-					</TooltipContent>
-				</Tooltip>
-			</TabsTab>
-			<TabsIndicator />
-		</>
+function CourseSearch() {
+	// App State
+	const dialogOpen = useSelector(store, (s) => s.appState.courseSearch.open);
+	const animate = useSelector(store, (s) => s.appState.courseSearch.animate);
+	const quieriedEmpty = useSelector(
+		store,
+		(s) => s.appState.courseSearch.quieriedEmpty,
+	);
+	const search = useSelector(store, (s) => s.appState.courseSearch.search);
+	const selection = useSelector(
+		store,
+		(s) => s.appState.courseSearch.selection,
 	);
 
-	const classSearch = (
-		<Dialog open={courseDialogOpen} onOpenChange={setCourseDialogOpen}>
+	// Backend Data
+	const semesters = useSelector(store, (s) => s.backendData.semesters);
+	const courses = useSelector(store, (s) => s.backendData.coursesSearched);
+
+	// Project Data
+	const selectedSemester = useSelector(store, (s) => s.projectData.semester_id);
+
+	return (
+		<Dialog
+			open={dialogOpen}
+			onOpenChange={(v) =>
+				updateStore({ appState: { courseSearch: { open: v } } })
+			}
+		>
 			<DialogTrigger
 				render={
 					<Button
 						variant="secondary"
 						size="sm"
 						disabled={
-							semesters.find((s) => s.id === selSemester)?.download_state !==
-							"Downloaded"
+							semesters.find((s) => s.id === selectedSemester)
+								?.download_state !== "Downloaded"
 						}
 					>
 						Add Class <Plus />
@@ -667,34 +797,76 @@ function HomeComponent() {
 							let managed = true;
 							switch (evt.key) {
 								case "Home":
-									setIndexSelected(0);
+									updateStore({ appState: { courseSearch: { selection: 0 } } });
 									break;
 								case "End":
-									setIndexSelected(courses.length - 1);
+									updateStore({
+										appState: {
+											courseSearch: { selection: courses.length - 1 },
+										},
+									});
 									break;
 								case "ArrowUp":
-									setIndexSelected(
-										(indexSelected - 1 + courses.length) % courses.length,
-									);
+									updateStore((s) => ({
+										appState: {
+											courseSearch: {
+												selection:
+													(s.appState.courseSearch.selection -
+														1 +
+														courses.length) %
+													courses.length,
+											},
+										},
+									}));
 									break;
 								case "ArrowDown":
-									setIndexSelected(
-										(indexSelected + 1 + courses.length) % courses.length,
-									);
+									updateStore((s) => ({
+										appState: {
+											courseSearch: {
+												selection:
+													(s.appState.courseSearch.selection +
+														1 +
+														courses.length) %
+													courses.length,
+											},
+										},
+									}));
 									break;
 								default:
 									managed = false;
 									break;
 							}
 							if (managed) evt.preventDefault();
-							setAnimateCoursesInSearch(false);
+							updateStore({
+								appState: {
+									courseSearch: {
+										animate: false,
+									},
+								},
+							});
 						}}
 						autoCapitalize="none"
 						autoCorrect="off"
 						autoComplete="off"
 						spellCheck={false}
-						onChange={(v) => setSearch(v.target.value)}
-						ref={searchBox}
+						onChange={(v) =>
+							updateStore({
+								appState: {
+									courseSearch: {
+										search: v.target.value,
+									},
+								},
+							})
+						}
+						ref={(r) =>
+							updateStore({
+								refs: {
+									courseSearch: {
+										searchBox: r,
+									},
+								},
+							} as StoreUpdateParam)
+						}
 					/>
 					<InputGroupAddon
 						align="inline-end"
@@ -705,8 +877,8 @@ function HomeComponent() {
 							// biome-ignore lint/security/noDangerouslySetInnerHtml: OK
 							dangerouslySetInnerHTML={{
 								__html: (() => {
-									const c = courses[indexSelected];
-									if (search.trim() === "" || isEmptySearch || !c) {
+									const c = courses[selection];
+									if (search.trim() === "" || quieriedEmpty || !c) {
 										return "";
 									}
 									const selectedLabel = `${c.course_id}: ${c.course_name}`;
@@ -771,27 +943,47 @@ function HomeComponent() {
 									<button
 										type="button"
 										key={c.course_id}
-										ref={(btn) => {
-											// biome-ignore lint/style/noNonNullAssertion: element is guarenteed to exist
-											listedCourses.current[i] = btn!;
-										}}
-										onClick={() => setIndexSelected(i)}
+										ref={(btn) =>
+											updateStore(
+												(s) =>
+													({
+														refs: {
+															courseSearch: {
+																listedCourses: [
+																	...(s.refs.courseSearch.listedCourses ?? []),
+																	btn,
+																],
+															},
+														},
+													}) as StoreUpdateParam,
+											)
+										}
+										onClick={() =>
+											updateStore({
+												appState: { courseSearch: { selection: i } },
+											})
+										}
 										onDoubleClick={() =>
-											setSearch(`${c.course_id}: ${c.course_name}`)
+											updateStore({
+												appState: {
+													courseSearch: {
+														search: `${c.course_id}: ${c.course_name}`,
+													},
+												},
+											})
 										}
 										className={cn(
 											"group/btn pr-4 px-2 py-2 rounded-md flex items-center gap-2 hover:bg-foreground/5",
-											i === indexSelected &&
-												"bg-primary/20 hover:bg-primary/30",
-											animateCoursesInSearch && "transition-all",
+											i === selection && "bg-primary/20 hover:bg-primary/30",
+											animate && "transition-all",
 										)}
 									>
 										<div
 											className={cn(
 												"rounded-full w-1 shrink-0 bg-black opacity-0 group-hover/btn:h-2 group-hover/btn:opacity-20",
-												i === indexSelected &&
+												i === selection &&
 													"bg-primary h-3 opacity-90 group-hover/btn:h-4 group-hover/btn:opacity-100",
-												animateCoursesInSearch && "transition-all",
+												animate && "transition-all",
 											)}
 										/>
 										<span
@@ -811,7 +1003,7 @@ function HomeComponent() {
 							<Info className="stroke-3" /> Details
 						</span>
 						{(() => {
-							const course = courses[indexSelected];
+							const course = courses[selection];
 							const minCredHours = course?.credit_hours.min;
 							const maxCredHours = course?.credit_hours.max;
 
@@ -912,16 +1104,72 @@ function HomeComponent() {
 			</DialogContent>
 		</Dialog>
 	);
+}
 
-	const courseAndSection = (
+function SelectionPanel() {
+	// Project Data
+	const selectedSemester = useSelector(store, (s) => s.projectData.semester_id);
+
+	// App State
+	const selection = useSelector(store, (s) => s.appState.selectionTabSelection);
+	const previewCollapsed = useSelector(
+		store,
+		(s) => s.appState.previewCollapsed,
+	);
+
+	// Refs
+	const previewPanelRef = useSelector(store, (s) => s.refs.previewPanel?.[0]);
+
+	// Backend Data
+	const semesters = useSelector(store, (s) => s.backendData.semesters);
+
+	return (
 		<>
 			<TabsRoot
 				className="w-auto h-[calc(100%-3rem-1px)] overflow-hidden"
-				value={courseTabSelection}
-				onValueChange={setCourseTabSelection}
+				value={selection}
+				onValueChange={(v) =>
+					updateStore({ appState: { selectionTabSelection: v } })
+				}
 			>
 				<TabsList variant="underline">
-					{courseTabList}
+					<TabsTab
+						value="courses"
+						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-4 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
+					>
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<span className="flex items-center gap-1">
+										<BookHeart />
+										<span data-label>Courses</span>
+									</span>
+								}
+							/>
+							<TooltipContent side="bottom" sideOffset={16}>
+								Courses <Kbd>c</Kbd>
+							</TooltipContent>
+						</Tooltip>
+					</TabsTab>
+					<TabsTab
+						value="sections"
+						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-4 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
+					>
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<span className="flex items-center gap-1">
+										<ListClock />
+										<span data-label>Sections</span>
+									</span>
+								}
+							/>
+							<TooltipContent side="bottom" sideOffset={16}>
+								Sections <Kbd>s</Kbd>
+							</TooltipContent>
+						</Tooltip>
+					</TabsTab>
+					<TabsIndicator />
 					<button
 						type="button"
 						className={cn(
@@ -973,7 +1221,7 @@ function HomeComponent() {
 			<div className="p-2 border-t flex justify-between">
 				{(() => {
 					if (
-						semesters.find((s) => s.id === selSemester)?.download_state ===
+						semesters.find((s) => s.id === selectedSemester)?.download_state ===
 						"None"
 					) {
 						return (
@@ -983,7 +1231,7 @@ function HomeComponent() {
 						);
 					}
 					if (
-						semesters.find((s) => s.id === selSemester)?.download_state !==
+						semesters.find((s) => s.id === selectedSemester)?.download_state !==
 						"Downloaded"
 					) {
 						return (
@@ -999,7 +1247,7 @@ function HomeComponent() {
 					);
 				})()}
 				<Tooltip>
-					<TooltipTrigger render={classSearch} />
+					<TooltipTrigger render={<CourseSearch />} />
 					<TooltipContent side="left">
 						Add Class <Kbd>=</Kbd>
 					</TooltipContent>
@@ -1007,13 +1255,20 @@ function HomeComponent() {
 			</div>
 		</>
 	);
+}
 
-	const preview = (
+function PreviewPanel() {
+	// App State
+	const selection = useSelector(store, (s) => s.appState.previewTabSelection);
+
+	return (
 		<>
 			<TabsRoot
 				className="w-auto h-[calc(100%-3rem-1px)] overflow-hidden"
-				value={previewTabSelection}
-				onValueChange={setPreviewTabSelection}
+				value={selection}
+				onValueChange={(v) =>
+					updateStore({ appState: { previewTabSelection: v } })
+				}
 			>
 				<TabsList variant="underline">
 					<TabsTab
@@ -1086,65 +1341,5 @@ function HomeComponent() {
 				</Tooltip>
 			</div>
 		</>
-	);
-
-	return (
-		<main className="flex flex-1">
-			<ResizablePanelGroup
-				orientation="horizontal"
-				onLayoutChange={(l) => {
-					setSidebarCollapsed(l.sidebar <= 10);
-				}}
-			>
-				<ResizablePanel
-					id="sidebar"
-					minSize={240}
-					maxSize={500}
-					defaultSize={250}
-					collapsible
-					collapsedSize={8}
-					className={cn(
-						"overflow-hidden! gap-2 flex flex-col",
-						sidebarCollapsed && "opacity-0",
-					)}
-				>
-					{sidebar}
-				</ResizablePanel>
-				<ResizableHandle withHandle />
-				<ResizablePanel
-					minSize={400}
-					className="overflow-hidden gap-2 flex flex-col"
-				>
-					<ResizablePanelGroup
-						orientation="horizontal"
-						onLayoutChange={(l) => {
-							setCourseCollapsed(Object.values(l)[0] <= 10);
-							setPreviewCollapsed(Object.values(l)[1] <= 10);
-						}}
-					>
-						<ResizablePanel
-							id="courses"
-							minSize={240}
-							defaultSize="50%"
-							className={cn("overflow-hidden", courseCollapsed && "opacity-0")}
-						>
-							{courseAndSection}
-						</ResizablePanel>
-						<ResizableHandle withHandle />
-						<ResizablePanel
-							id="preview"
-							panelRef={setPreviewPanelRef}
-							minSize={170}
-							defaultSize="50%"
-							collapsible
-							collapsedSize={8}
-							className={cn("overflow-hidden", previewCollapsed && "opacity-0")}
-						>
-							{preview}
-						</ResizablePanel>
-					</ResizablePanelGroup>
-				</ResizablePanel>
-			</ResizablePanelGroup>
-		</main>
 	);
 }
