@@ -3,38 +3,56 @@ import { createFileRoute, useParams } from "@tanstack/react-router";
 import { useSelector } from "@tanstack/react-store";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { cn } from "cn";
 import {
 	AlertCircle,
 	Asterisk,
 	BookBookmark,
 	BookHeart,
+	Building,
 	Calculator,
 	CalendarClock,
 	Check,
 	CircleCheck,
+	Clock,
 	Coins,
 	CornerDownLeft,
 	Download,
 	Eye,
+	GraduationCap,
 	GripVertical,
+	Group,
 	Info,
 	List,
 	ListClock,
+	ListTree,
 	Minus,
+	NotebookText,
 	Plus,
 	Save,
 	Search,
+	Shapes,
 	Sigma,
-	Sparkles,
+	Slash,
 	Square,
 	Trash,
+	Upload,
+	UserPlus,
+	UsersRound,
 	Workflow,
 	X,
 	XCircle,
 } from "lucide-react";
 import { Reorder, useDragControls } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	Fragment,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { usePanelCallbackRef } from "react-resizable-panels";
 import TabsRoot, {
 	TabsIndicator,
@@ -53,6 +71,11 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+	HoverCard,
+	HoverCardContent,
+	HoverCardTrigger,
+} from "@/components/ui/hover-card";
 import { Input } from "@/components/ui/input";
 import {
 	InputGroup,
@@ -61,6 +84,11 @@ import {
 	InputGroupInput,
 } from "@/components/ui/input-group";
 import { Kbd } from "@/components/ui/kbd";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
 import {
 	ResizableHandle,
 	ResizablePanel,
@@ -78,6 +106,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
 import {
 	Tooltip,
 	TooltipContent,
@@ -91,7 +120,7 @@ import {
 import {
 	type Course,
 	type CourseState,
-	formatSectionType,
+	formatStructToText,
 	type SemesterState,
 } from "@/types/semesters";
 import { save, store, updateStore } from "./-view.functions";
@@ -229,6 +258,37 @@ function HomeComponent() {
 	}, []);
 
 	useEffect(() => {
+		let timeout: ReturnType<typeof setTimeout> | null = null;
+		let prevState = store.state;
+		const listener = store.subscribe(async (state) => {
+			if (!state.appState.loaded) return;
+			if (
+				state.appState.sectionSearch.animate ===
+					prevState.appState.sectionSearch.animate ||
+				state.appState.sectionSearch.animate === false
+			)
+				return;
+			prevState = state;
+			if (timeout) clearTimeout(timeout);
+
+			timeout = setTimeout(() => {
+				updateStore({
+					appState: {
+						sectionSearch: {
+							animate: true,
+						},
+					},
+				});
+			}, 400);
+		});
+
+		return () => {
+			if (timeout) clearTimeout(timeout);
+			listener.unsubscribe();
+		};
+	}, []);
+
+	useEffect(() => {
 		listen<SemesterState>("semesters", (ev) => {
 			const semesters = ev.payload;
 			updateStore((s) => {
@@ -301,13 +361,13 @@ function HomeComponent() {
 			},
 		});
 	});
-	useHotkey("S", () => {
-		updateStore({
-			appState: {
-				selectionTabSelection: "sections",
-			},
-		});
-	});
+	// useHotkey("S", () => {
+	// 	updateStore({
+	// 		appState: {
+	// 			selectionTabSelection: "sections",
+	// 		},
+	// 	});
+	// });
 	useHotkey("P", () => {
 		updateStore((s) => ({
 			appState: {
@@ -605,7 +665,6 @@ function Sidebar() {
 								const stop =
 									sem?.download_state === "Queued" ||
 									sem?.download_state === "Downloading";
-								console.log("s/s", stop);
 								invoke(stop ? "stop_download" : "start_download", {
 									name: sem?.name,
 								});
@@ -713,6 +772,11 @@ function Sidebar() {
 
 function CourseSearch() {
 	// App State
+	const sectionPreviewOpen = useSelector(
+		store,
+		(s) => s.appState.sectionSearch.open,
+	);
+	const [wasDialogOpen, setWasDialogOpen] = useState(false);
 	const dialogOpen = useSelector(store, (s) => s.appState.courseSearch.open);
 	const animate = useSelector(store, (s) => s.appState.courseSearch.animate);
 	const quieriedEmpty = useSelector(
@@ -731,12 +795,20 @@ function CourseSearch() {
 
 	// Project Data
 	const selectedSemester = useSelector(store, (s) => s.projectData.semester_id);
+	const addedCourses = useSelector(store, (s) => s.projectData.courses);
 
 	const searchBoxRef = useRef<HTMLInputElement>(null);
 	const buttonRefs = useRef<HTMLButtonElement[]>([]);
 
+	const courseAlreadyAdded = useMemo(
+		() =>
+			addedCourses.some((c) => c.course_id === courses[selection].course_id),
+		[addedCourses.some, courses, selection],
+	);
+
 	const select = useCallback(() => {
 		const course = courses[selection];
+		if (courseAlreadyAdded) return;
 
 		updateStore((s) => ({
 			projectData: {
@@ -744,10 +816,11 @@ function CourseSearch() {
 					...s.projectData.courses,
 					{
 						course_id: course.course_id,
-						credit_hours: course.credit_hours.min,
+						credit_hours: course.credit_hours.max,
 						order: s.projectData.courses.length,
+						notes: "",
 						sections: [],
-					},
+					} as CourseData,
 				],
 			},
 			appState: {
@@ -757,7 +830,7 @@ function CourseSearch() {
 				},
 			},
 		}));
-	}, [courses, selection]);
+	}, [courses, selection, courseAlreadyAdded]);
 
 	useEffect(() => {
 		buttonRefs.current[selection]?.scrollIntoView({
@@ -767,8 +840,17 @@ function CourseSearch() {
 		});
 	}, [selection]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: intentionaly side effect
+	useEffect(() => {
+		const value = dialogOpen;
+		return () => setWasDialogOpen(value);
+	}, [dialogOpen, sectionPreviewOpen]);
+
 	useEffect(() => {
 		if (!dialogOpen) return;
+		if (sectionPreviewOpen) return;
+
+		searchBoxRef.current?.focus();
 
 		const keydownListener = (evt: KeyboardEvent) => {
 			if (document.activeElement !== searchBoxRef.current) {
@@ -779,10 +861,10 @@ function CourseSearch() {
 				select();
 			}
 		};
-		window.addEventListener("keydown", keydownListener);
+		document.body.addEventListener("keydown", keydownListener);
 
-		return () => window.removeEventListener("keydown", keydownListener);
-	}, [select, dialogOpen]);
+		return () => document.body.removeEventListener("keydown", keydownListener);
+	}, [select, dialogOpen, sectionPreviewOpen]);
 
 	return (
 		<Dialog
@@ -814,7 +896,14 @@ function CourseSearch() {
 					Add Course <Kbd>=</Kbd>
 				</TooltipContent>
 			</Tooltip>
-			<DialogContent className="p-2 w-[80ch]! max-w-[calc(100vw-2rem)]! gap-2 rounded-xl">
+			<DialogContent
+				className="p-2 w-[80ch]! max-w-[calc(100vw-2rem)]! gap-2 rounded-xl z-20"
+				overlayClassName={cn(
+					"z-10",
+					dialogOpen === wasDialogOpen && "duration-0!",
+					sectionPreviewOpen && "opacity-0",
+				)}
+			>
 				<InputGroup className="h-12 bg-background! rounded-lg">
 					<InputGroupAddon align="inline-start" className="text-xs pl-4 pr-2">
 						<Search />
@@ -828,6 +917,10 @@ function CourseSearch() {
 							width: `calc(0.5rem + ${search.length || 21}ch)`,
 						}}
 						onKeyDown={(evt) => {
+							if (sectionPreviewOpen) {
+								evt.preventDefault();
+								return;
+							}
 							let managed = true;
 							switch (evt.key) {
 								case "Home":
@@ -897,19 +990,36 @@ function CourseSearch() {
 								},
 							});
 						}}
+						onKeyUp={(evt) => {
+							if (evt.key === "Alt") {
+								evt.preventDefault();
+								updateStore({
+									appState: {
+										sectionSearch: {
+											open: true,
+											course: courses[selection],
+										},
+									},
+								});
+								return;
+							}
+						}}
 						autoCapitalize="none"
 						autoCorrect="off"
 						autoComplete="off"
 						spellCheck={false}
-						onChange={(v) =>
+						onChange={(v) => {
+							if (sectionPreviewOpen) {
+								return;
+							}
 							updateStore({
 								appState: {
 									courseSearch: {
 										search: v.target.value,
 									},
 								},
-							})
-						}
+							});
+						}}
 						ref={searchBoxRef}
 					/>
 					<InputGroupAddon
@@ -1034,7 +1144,8 @@ function CourseSearch() {
 										}
 										className={cn(
 											"group/btn pr-4 px-2 py-2 rounded-md flex items-center gap-2 hover:bg-foreground/5",
-											i === selection && "bg-primary/20 hover:bg-primary/30",
+											i === selection &&
+												"text-primary bg-primary/20 hover:bg-primary/30",
 											animate && "transition-all",
 										)}
 									>
@@ -1067,13 +1178,29 @@ function CourseSearch() {
 							const minCredHours = course?.credit_hours.min;
 							const maxCredHours = course?.credit_hours.max;
 
-							const kscRegex = /K-State (?:Core: |)(\d)/;
+							const kscRegex = /K-State (?:Core: |)(\d{1})(?:\.|:| )/;
 
-							const kscReq = course?.additional_information.find(
-								(i) => i.search(kscRegex) !== -1,
-							);
+							const kscReqs =
+								course?.additional_information.filter(
+									(i) => i.search(kscRegex) !== -1,
+								) ?? [];
 
-							const kscReqShort = kscReq?.match(kscRegex)?.at(1);
+							const kscReqShorts =
+								kscReqs?.map((r) => r?.match(kscRegex)?.at(1) ?? "") ?? [];
+
+							let sortSeq: number[] = [];
+
+							kscReqShorts.sort((a, b) => {
+								const cmp = a?.localeCompare(b);
+								sortSeq.push(cmp);
+								return cmp;
+							});
+
+							kscReqs.sort(() => {
+								const cmp = sortSeq.at(0) ?? 0;
+								sortSeq = sortSeq.slice(1);
+								return cmp;
+							});
 
 							return (
 								<>
@@ -1093,11 +1220,11 @@ function CourseSearch() {
 											<div className="text-foreground font-bold">
 												Section Types:
 											</div>
-											<ol className="list-disc ml-4 mt-1 h-16 w-full pr-4">
+											<ul className="list-disc ml-4 mt-1 h-16 w-full pr-4">
 												{course?.section_types.map((t) => (
 													<li key={t} className="w-full">
 														<div className="w-full flex items-center gap-2 justify-between">
-															<span>{formatSectionType(t)}</span> {(() => {
+															<span>{formatStructToText(t)}</span> {(() => {
 																const ofSectionType = course?.sections?.filter(
 																	(s) => s.section_type === t,
 																);
@@ -1129,7 +1256,7 @@ function CourseSearch() {
 														</div>
 													</li>
 												))}
-											</ol>
+											</ul>
 										</div>
 									</span>
 									<span className="text-xs text-muted-foreground flex items-start gap-2">
@@ -1153,15 +1280,19 @@ function CourseSearch() {
 											<div className="text-foreground font-bold w-[11ch]">
 												K-State Core:
 											</div>
-											{kscReq ? (
+											{kscReqs.length > 0 ? (
 												<Tooltip>
 													<TooltipTrigger className="border-b px-1 flex items-center gap-1">
-														K-State Core {kscReqShort}
+														K-State Core {kscReqShorts.join(", ")}
 														<Info className="text-[0.5rem]" />
 													</TooltipTrigger>
-													<TooltipContent className="bg-background border">
-														{kscReq}
-													</TooltipContent>
+													<TooltipContent
+														className="bg-background border"
+														// biome-ignore lint/security/noDangerouslySetInnerHtml: OK trusted from regex
+														dangerouslySetInnerHTML={{
+															__html: kscReqs.join("<br>"),
+														}}
+													/>
 												</Tooltip>
 											) : (
 												<Tooltip>
@@ -1178,20 +1309,641 @@ function CourseSearch() {
 								</>
 							);
 						})()}
-						<DialogClose
-							render={
+						<div className="mt-auto -mx-2 -mr-4 flex gap-2 justify-between">
+							<Button
+								variant="outline"
+								className="rounded-lg"
+								onClick={() => {
+									updateStore({
+										appState: {
+											sectionSearch: {
+												open: true,
+												course: courses[selection],
+											},
+										},
+									});
+								}}
+							>
+								<Kbd className="text-primary! bg-primary/10!">Alt</Kbd>
+								Sections
+							</Button>
+							<DialogClose
+								render={
+									<Button
+										variant="secondary"
+										className="rounded-lg"
+										onClick={select}
+										disabled={courseAlreadyAdded}
+									>
+										Select
+										<Kbd className="text-primary! bg-primary/10!">
+											<CornerDownLeft />
+										</Kbd>
+									</Button>
+								}
+							/>
+						</div>
+					</div>
+				</div>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+function SectionPreview() {
+	const courseSearchOpen = useSelector(
+		store,
+		(s) => s.appState.courseSearch.open,
+	);
+	const selection = useSelector(
+		store,
+		(s) => s.appState.sectionSearch.selection,
+	);
+	const course = useSelector(store, (s) => s.appState.sectionSearch.course);
+	const animate = useSelector(store, (s) => s.appState.sectionSearch.animate);
+	const dialogOpen = useSelector(store, (s) => s.appState.sectionSearch.open);
+	const selectedCourse = useSelector(store, (s) =>
+		s.projectData.courses.find((c) => c.course_id === course?.course_id),
+	);
+
+	const searchBoxRef = useRef<HTMLInputElement>(null);
+	const buttonRefs = useRef<HTMLButtonElement[]>([]);
+
+	const sections = useMemo(
+		() =>
+			course?.sections.sort((a, b) => {
+				const typeCmp = a.section_type.localeCompare(b.section_type);
+				const secCmp = a.section.localeCompare(b.section);
+				return typeCmp !== 0 ? typeCmp : secCmp;
+			}),
+		[course?.sections],
+	);
+
+	const isSelected = useMemo(
+		() =>
+			selectedCourse?.sections.includes(sections?.[selection]?.section ?? ""),
+		[sections, selectedCourse, selection],
+	);
+
+	const select = useCallback(
+		(section: string) => {
+			updateStore((s) => ({
+				appState: {
+					courseSearch: s.appState.courseSearch.open
+						? {
+								search: "",
+								selection: 0,
+								quieriedEmpty: true,
+							}
+						: s.appState.courseSearch,
+				},
+				projectData: {
+					courses: (s.projectData.courses.some(
+						(c) => c.course_id === course?.course_id,
+					)
+						? s.projectData.courses
+						: [
+								...s.projectData.courses,
+								{
+									course_id: course?.course_id,
+									credit_hours: course?.credit_hours?.max,
+									notes: "",
+									sections: [],
+								} as CourseData,
+							]
+					).map((c) =>
+						c.course_id === course?.course_id
+							? c.sections.includes(section)
+								? { ...c, sections: c.sections.filter((s) => s !== section) }
+								: { ...c, sections: [...c.sections, section] }
+							: c,
+					),
+				},
+			}));
+		},
+		[course?.course_id, course?.credit_hours?.max],
+	);
+
+	useEffect(() => {
+		if (!dialogOpen) return;
+		updateStore({
+			appState: {
+				sectionSearch: {
+					selection: 0,
+				},
+			},
+		});
+	}, [dialogOpen]);
+
+	useEffect(() => {
+		if (!dialogOpen) return;
+		searchBoxRef.current?.focus();
+
+		const keydownListener = (evt: KeyboardEvent) => {
+			if (evt.key === "Enter") {
+				evt.preventDefault();
+				select(sections?.[selection]?.section ?? "");
+				return;
+			}
+			if (document.activeElement !== searchBoxRef.current) {
+				evt.preventDefault();
+				searchBoxRef.current?.focus();
+			}
+		};
+		document.body.addEventListener("keydown", keydownListener);
+
+		return () => document.body.removeEventListener("keydown", keydownListener);
+	}, [dialogOpen, select, sections, selection]);
+
+	useEffect(() => {
+		buttonRefs.current[selection]?.scrollIntoView({
+			behavior: "instant",
+			block: "nearest",
+			inline: "center",
+		});
+	}, [selection]);
+
+	return (
+		<Dialog
+			open={dialogOpen}
+			onOpenChange={(v) =>
+				updateStore({ appState: { sectionSearch: { open: v } } })
+			}
+		>
+			<DialogContent
+				className="p-2 w-[84ch]! max-w-[calc(100vw-2rem)]! gap-2 rounded-xl"
+				overlayClassName={cn(
+					"z-10",
+					courseSearchOpen && "duration-0!",
+					courseSearchOpen && !dialogOpen && "opacity-0!",
+				)}
+			>
+				<InputGroup className="h-12 bg-background! rounded-lg">
+					<InputGroupAddon align="inline-start" className="text-xs pl-4 pr-2">
+						<ListTree />
+					</InputGroupAddon>
+					<InputGroupInput
+						autoFocus
+						className="p-0 pl-4 border-none bg-transparent font-mono h-8! pr-0! caret-transparent"
+						placeholder={`Sections for ${course?.course_id}: ${course?.course_name}...`}
+						value=""
+						onKeyDown={(evt) => {
+							let managed = true;
+							switch (evt.key) {
+								case "Home":
+									updateStore({
+										appState: { sectionSearch: { selection: 0 } },
+									});
+									break;
+								case "End":
+									updateStore({
+										appState: {
+											sectionSearch: {
+												selection: (course?.sections.length ?? 0) - 1,
+											},
+										},
+									});
+									break;
+								case "ArrowUp":
+									updateStore((s) => ({
+										appState: {
+											sectionSearch: {
+												selection:
+													(s.appState.sectionSearch.selection -
+														1 +
+														(course?.sections.length ?? 0)) %
+													(course?.sections.length ?? 0),
+											},
+										},
+									}));
+									break;
+								case "ArrowDown":
+									updateStore((s) => ({
+										appState: {
+											sectionSearch: {
+												selection:
+													(s.appState.sectionSearch.selection +
+														1 +
+														(course?.sections.length ?? 0)) %
+													(course?.sections.length ?? 0),
+											},
+										},
+									}));
+									break;
+								default:
+									managed = false;
+									break;
+							}
+							if (managed) evt.preventDefault();
+							updateStore({
+								appState: {
+									sectionSearch: {
+										animate: false,
+									},
+								},
+							});
+						}}
+						autoCapitalize="none"
+						autoCorrect="off"
+						autoComplete="off"
+						spellCheck={false}
+						readOnly
+						ref={searchBoxRef}
+					/>
+					<InputGroupAddon align="inline-end" className="text-xs px-3.5">
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<DialogClose
+										render={
+											<Button
+												size="sm"
+												variant="outline"
+												className="text-xs rounded-sm h-7"
+											/>
+										}
+									>
+										Close <X />
+									</DialogClose>
+								}
+							/>
+							<TooltipContent
+								side="left"
+								className="bg-muted/40 text-xs text-muted-foreground h-6"
+							>
+								Close Preview
+								<Kbd className="text-[0.5rem] h-4 -mr-0.5">esc</Kbd>
+							</TooltipContent>
+						</Tooltip>
+					</InputGroupAddon>
+				</InputGroup>
+				<div className="flex h-108 -my-2">
+					<div className="flex-1 flex flex-col gap-1 pl-2 pr-1 pt-2">
+						<span className="text-xs text-muted-foreground font-bold flex items-center gap-1 pl-1">
+							<Search className="stroke-3" /> Results
+						</span>
+						<ScrollArea
+							className="flex flex-col w-full h-36 flex-1 pt-1 overflow-y-clip [&>div]:scroll-px-2 [&>div]:scroll-py-20"
+							overflowEdgeThreshold={10000}
+						>
+							<div className="pr-3 flex flex-col gap-1 pb-2 w-full">
+								{(() => {
+									let buttonIndexIter = 0;
+
+									return course?.section_types
+										.sort((a, b) => a.localeCompare(b))
+										.map((t, ti) => (
+											<Fragment key={t}>
+												<span
+													className="flex items-center h-6 bg-popover sticky top-0 bottom-0 text-xs text-muted-foreground"
+													style={{
+														top: `calc(1.5rem * ${ti})`,
+														bottom: `calc(1.5rem * ${course.section_types.length - 1 - ti})`,
+														zIndex: 20 + ti,
+													}}
+												>
+													<span className="font-black">
+														{formatStructToText(t)}
+													</span>
+													<span>
+														&nbsp;{"— "}
+														{
+															sections?.filter((s) => s.section_type === t)
+																.length
+														}
+													</span>
+													<span className="ml-auto">
+														{
+															sections?.filter(
+																(s) =>
+																	s.section_type === t &&
+																	selectedCourse?.sections.includes(s.section),
+															).length
+														}{" "}
+														selected
+													</span>
+												</span>
+												<div className="w-full flex flex-col gap-1">
+													{sections
+														?.filter((s) => s.section_type === t)
+														.map((s) => {
+															const buttonIndex = buttonIndexIter;
+															buttonIndexIter++;
+
+															const hasWarning =
+																s.enrollment.enrolled >= s.enrollment.capacity;
+															const isInCourseSelection =
+																selectedCourse?.sections.includes(s.section);
+
+															return (
+																<button
+																	type="button"
+																	key={s.section}
+																	ref={(btn) => {
+																		// biome-ignore lint/style/noNonNullAssertion: button guarenteed to exist
+																		buttonRefs.current[buttonIndex] = btn!;
+																	}}
+																	onClick={() =>
+																		updateStore({
+																			appState: {
+																				sectionSearch: {
+																					selection: buttonIndex,
+																				},
+																			},
+																		})
+																	}
+																	className={cn(
+																		"group/btn w-full px-2 pr-3 py-2 rounded-md flex items-center gap-2 hover:bg-foreground/5",
+																		buttonIndex === selection &&
+																			"text-primary bg-primary/20 hover:bg-primary/30",
+																		animate && "transition-all",
+																		hasWarning && "text-amber-500!",
+																		hasWarning &&
+																			buttonIndex === selection &&
+																			"bg-amber-500/20 hover:bg-amber-500/30",
+																	)}
+																>
+																	<div
+																		className={cn(
+																			"rounded-full w-1 shrink-0 bg-black opacity-0 group-hover/btn:h-2 group-hover/btn:opacity-20",
+																			buttonIndex === selection &&
+																				"bg-primary h-3 opacity-90 group-hover/btn:h-4 group-hover/btn:opacity-100",
+																			hasWarning &&
+																				buttonIndex === selection &&
+																				"bg-amber-500",
+																			animate && "transition-all",
+																		)}
+																	/>
+																	<span className="flex-1 truncate text-start w-full">
+																		{s.section}
+																	</span>
+																	<div className="ml-auto" />
+																	{hasWarning && !isInCourseSelection && (
+																		<AlertCircle />
+																	)}
+																	{isInCourseSelection && <Check />}
+																</button>
+															);
+														})}
+												</div>
+											</Fragment>
+										));
+								})()}
+							</div>
+						</ScrollArea>
+					</div>
+					<div className="flex-2 flex flex-col gap-2 border-l">
+						<span className="text-xs text-muted-foreground font-bold flex items-center gap-1 px-4 pt-2">
+							<Info className="stroke-3" /> Details
+						</span>
+						<TabsRoot className="h-full">
+							<TabsPanel animated value="details" className="min-h-0 p-0">
+								<ScrollArea
+									className="w-full flex-1 overflow-y-clip [&>div]:scroll-px-2 [&>div]:scroll-py-20 p-0 max-h-full [&>div]:h-86.75 -mr-4"
+									overflowEdgeThreshold={10000}
+								>
+									<div className="flex flex-col gap-2 px-4 pb-8">
+										{(() => {
+											const section = sections?.[selection];
+
+											return (
+												<>
+													<h2 className="text-xl font-bold flex items-start gap-2 text-foreground mb-2">
+														<ListTree className="stroke-3 shrink-0 mt-1.5" />{" "}
+														<span className="h-5">
+															Section: {section?.section}
+														</span>
+													</h2>
+													<span className="text-xs text-muted-foreground flex items-start gap-2">
+														<BookBookmark className="shrink-0 mx-1 stroke-foreground stroke-2" />
+														<div className="flex-1">
+															<div className="text-foreground font-bold">
+																Course:
+															</div>
+															<span>
+																{course?.course_id}: {course?.course_name}
+															</span>
+														</div>
+													</span>
+													<span className="text-xs text-muted-foreground flex items-start gap-2">
+														<Shapes className="shrink-0 mx-1 stroke-foreground stroke-2" />
+														<div className="flex-1">
+															<div className="text-foreground font-bold">
+																Section Type:
+															</div>
+															<span>{section?.section_type}</span>
+														</div>
+													</span>
+													<span className="text-xs text-muted-foreground flex items-start gap-2">
+														<UsersRound className="shrink-0 mx-1 stroke-foreground stroke-2" />
+														<div className="flex-1">
+															<div className="text-foreground font-bold">
+																Enrollment:
+															</div>
+															<span
+																className={cn(
+																	(section?.enrollment.enrolled ?? 0) >=
+																		(section?.enrollment.capacity ?? 0) &&
+																		"text-amber-500",
+																)}
+															>
+																{section?.enrollment.enrolled} enrolled /{" "}
+																{section?.enrollment.capacity} capacity
+															</span>
+														</div>
+													</span>
+													<span className="text-xs text-muted-foreground flex items-start gap-2">
+														<UserPlus className="shrink-0 mx-1 stroke-foreground stroke-2" />
+														<div className="flex-1">
+															<div className="text-foreground font-bold">
+																Waitlisted:
+															</div>
+															<span
+																className={cn(
+																	(section?.enrollment.waitlisted ?? 0) > 0 &&
+																		"text-amber-500",
+																)}
+															>
+																{section?.enrollment.waitlisted ?? 0} waiting
+															</span>
+														</div>
+													</span>
+													<span className="text-xs text-muted-foreground flex items-start gap-2">
+														<Building className="shrink-0 mx-1 stroke-foreground stroke-2" />
+														<div className="flex-1">
+															<div className="text-foreground font-bold">
+																Department:
+															</div>
+															<span>
+																{section?.department.replaceAll("\\n", "")}
+															</span>
+														</div>
+													</span>
+													<span className="text-xs text-muted-foreground flex items-start gap-2">
+														<GraduationCap className="shrink-0 mx-1 stroke-foreground stroke-2" />
+														<div className="flex-1">
+															<div className="text-foreground font-bold">
+																Instructors:
+															</div>
+															<span>
+																{section?.instructors
+																	.map((i) => (
+																		<Button
+																			key={i}
+																			variant="link"
+																			className="text-xs h-auto p-0"
+																			onClick={() =>
+																				openUrl(
+																					`https://www.ratemyprofessors.com/search/professors/?q=${i} ${section?.department.replaceAll("\\n", "")} kansas state university`,
+																				)
+																			}
+																		>
+																			{i}
+																		</Button>
+																	))
+																	.reduce((l, r) => (
+																		<>
+																			{l}, {r}
+																		</>
+																	))}
+															</span>
+														</div>
+													</span>
+													<span className="text-xs text-muted-foreground flex items-start gap-2">
+														<UserPlus className="shrink-0 mx-1 stroke-foreground stroke-2" />
+														<div className="flex-1">
+															<div className="text-foreground font-bold">
+																Meeting Details:
+															</div>
+															<ul className="list-disc ml-4 font-mono">
+																{section?.meeting_details.map((m) => {
+																	const startDate = new Date(
+																		m.date?.start.year ?? 0,
+																		(m.date?.start.month ?? 0) + 1,
+																		m.date?.start.day,
+																	).toLocaleDateString("en-US", {
+																		day: "numeric",
+																		month: "short",
+																	});
+																	const endDate = new Date(
+																		m.date?.end.year ?? 0,
+																		(m.date?.end.month ?? 0) + 1,
+																		m.date?.end.day,
+																	).toLocaleDateString("en-US", {
+																		day: "numeric",
+																		month: "short",
+																	});
+																	return (
+																		<li key={JSON.stringify(m)}>
+																			<span>
+																				{startDate !== endDate
+																					? `${startDate} – ${endDate}`
+																					: startDate}{" "}
+																				({formatStructToText(m.method)})
+																			</span>
+																			<ul className="list-disc ml-4">
+																				{(() => {
+																					if (m.days.length !== 0) return;
+																					if (m.by_appointment) {
+																						return (
+																							<li className="italic">
+																								By Appointment Only
+																							</li>
+																						);
+																					} else if (m.online) {
+																						return (
+																							<li className="italic">
+																								Online Only
+																							</li>
+																						);
+																					} else {
+																						return (
+																							<li className="italic opacity-50">
+																								No times provided
+																							</li>
+																						);
+																					}
+																				})()}
+																				{m.days.map((d) => (
+																					<li key={d} className="font-mono">
+																						{d}s:{" "}
+																						{m.time
+																							? `${Temporal.PlainTime.from({
+																									hour: m.time.start.hour,
+																									minute: m.time.start.minute,
+																								})
+																									.toLocaleString("en-US", {
+																										hour: "2-digit",
+																										minute: "2-digit",
+																									})
+																									.padStart(
+																										8,
+																										"0",
+																									)} – ${Temporal.PlainTime.from(
+																									{
+																										hour: m.time.end.hour,
+																										minute: m.time.end.minute,
+																									},
+																								)
+																									.toLocaleString("en-US", {
+																										hour: "2-digit",
+																										minute: "2-digit",
+																									})
+																									.padStart(8, "0")}`
+																							: ""}
+																					</li>
+																				))}
+																			</ul>
+																		</li>
+																	);
+																})}
+															</ul>
+														</div>
+													</span>
+												</>
+											);
+										})()}
+									</div>
+								</ScrollArea>
+							</TabsPanel>
+							<TabsPanel
+								animated
+								value="list"
+								className="h-full flex flex-col gap-2 p-0"
+							></TabsPanel>
+							<TabsPanel
+								animated
+								value="week"
+								className="h-full flex flex-col gap-2 p-0"
+							></TabsPanel>
+							<TabsList
+								variant="pill"
+								className="flex items-center w-auto -mr-2 border-t rounded-none p-2 pl-4"
+							>
+								<TabsTab value="details" className="text-xs h-7">
+									<Info /> Details
+								</TabsTab>
+								<TabsTab value="list" className="text-xs h-7">
+									<List /> List View
+								</TabsTab>
+								<TabsTab value="week" className="text-xs h-7">
+									<CalendarClock /> Week View
+								</TabsTab>
+								<TabsIndicator />
 								<Button
 									variant="secondary"
-									className="mt-auto ml-auto -mr-4 rounded-lg"
-									onClick={select}
+									className="rounded-lg ml-auto"
+									onClick={() => {
+										select(sections?.[selection]?.section ?? "");
+									}}
 								>
-									Select
+									{isSelected ? "Remove" : "Select"}
 									<Kbd className="text-primary! bg-primary/10!">
 										<CornerDownLeft />
 									</Kbd>
 								</Button>
-							}
-						/>
+							</TabsList>
+						</TabsRoot>
 					</div>
 				</div>
 			</DialogContent>
@@ -1201,8 +1953,12 @@ function CourseSearch() {
 
 function SelectionPanel() {
 	// Project Data
-	const credit_hours = useSelector(store, (s) =>
+	const creditHours = useSelector(store, (s) =>
 		s.projectData.courses.reduce((p, c) => p + c.credit_hours, 0),
+	);
+	const creditHourMismatch = useSelector(
+		store,
+		(s) => s.appState.creditHourMismatch.length !== 0,
 	);
 	const selectedSemester = useSelector(store, (s) => s.projectData.semester_id);
 
@@ -1247,7 +2003,7 @@ function SelectionPanel() {
 							</TooltipContent>
 						</Tooltip>
 					</TabsTab>
-					<TabsTab
+					{/* <TabsTab
 						value="sections"
 						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
 					>
@@ -1264,14 +2020,14 @@ function SelectionPanel() {
 								Sections <Kbd>s</Kbd>
 							</TooltipContent>
 						</Tooltip>
-					</TabsTab>
+					</TabsTab> */}
 					<TabsIndicator />
 					<button
 						type="button"
 						className={cn(
-							"absolute right-0 h-[calc(100%+1px)] text-muted-foreground flex items-center gap-2 px-4 text-sm **:data-label:transition-all **:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:-mr-2 **:data-label:max-w-0 @sm/tablist:**:data-label:mr-0 @sm/tablist:**:data-label:max-w-[10ch]",
+							"mt-[-0.5px] absolute right-0 h-[calc(100%+1px)] text-muted-foreground flex items-center gap-2 px-4 text-sm **:data-label:transition-all **:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:-mr-2 **:data-label:max-w-0 @sm/tablist:**:data-label:mr-0 @sm/tablist:**:data-label:max-w-[10ch]",
 							!previewCollapsed &&
-								"text-foreground border-b-3 border-b-primary",
+								"text-foreground border-b-[3.5px] border-b-primary",
 						)}
 						onClick={() => {
 							if (previewPanelRef?.isCollapsed()) {
@@ -1291,7 +2047,7 @@ function SelectionPanel() {
 								}
 							/>
 							<TooltipContent side="bottom" sideOffset={16}>
-								Toggle Preview
+								Toggle Preview <Kbd>p</Kbd>
 							</TooltipContent>
 						</Tooltip>
 					</button>
@@ -1300,9 +2056,9 @@ function SelectionPanel() {
 				<TabsPanel
 					animated
 					value="courses"
-					className="p-0 h-[calc(100vh-8rem)]"
+					className="p-0 h-[calc(100vh-8.25rem+1px)]"
 				>
-					<ScrollArea className="h-[calc(100vh-8rem)]">
+					<ScrollArea className="h-[calc(100vh-8.25rem+1px)]">
 						<div className="p-2">
 							<h2 className="text-xl flex items-center gap-1 text-foreground font-bold mt-2">
 								<BookHeart /> Courses
@@ -1347,12 +2103,18 @@ function SelectionPanel() {
 						);
 					}
 					return (
-						<span className="text-xs text-muted-foreground flex gap-1 items-center">
-							<Sigma /> {credit_hours} credit hour{credit_hours !== 1 && "s"}
+						<span
+							className={cn(
+								"text-xs text-muted-foreground flex gap-1 items-center",
+								creditHourMismatch && "text-amber-500",
+							)}
+						>
+							<Sigma /> {creditHours} credit hour{creditHours !== 1 && "s"}
 						</span>
 					);
 				})()}
 				<CourseSearch />
+				<SectionPreview />
 			</div>
 		</>
 	);
@@ -1431,8 +2193,8 @@ function PreviewPanel() {
 				<Tooltip>
 					<TooltipTrigger
 						render={
-							<Button variant="secondary" size="sm">
-								Generate <Sparkles />
+							<Button variant="secondary" size="sm" disabled>
+								Export Calendar <Upload />
 							</Button>
 						}
 					/>
@@ -1472,8 +2234,29 @@ function CourseItem({ course }: { course: CourseData }) {
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
 	const [courseDetails, setCourseDetails] = useState<Course | null>(null);
 	const [adjustmentFactor, setAdjustmentFactor] = useState(0);
+	const [container, setContainer] = useState<HTMLElement>();
+	const creditHourMismatch = useMemo(
+		() =>
+			course.credit_hours > (courseDetails?.credit_hours.max ?? 18) ||
+			course.credit_hours < (courseDetails?.credit_hours.min ?? 0),
+		[course, courseDetails],
+	);
+	const override = useRef(false);
 
 	const controls = useDragControls();
+
+	useEffect(() => {
+		updateStore((s) => ({
+			appState: {
+				creditHourMismatch: [
+					...s.appState.creditHourMismatch.filter(
+						(c) => c !== course.course_id,
+					),
+					...(creditHourMismatch ? [course.course_id] : []),
+				],
+			},
+		}));
+	}, [creditHourMismatch, course.course_id]);
 
 	useEffect(() => {
 		(async () => {
@@ -1481,9 +2264,20 @@ function CourseItem({ course }: { course: CourseData }) {
 				semesterId: semesterId,
 				courseId: course.course_id,
 			});
-			console.log(details);
 			setCourseDetails(details);
 		})();
+
+		const listener = (evt: KeyboardEvent) => {
+			override.current = evt.ctrlKey;
+		};
+
+		document.body.addEventListener("keydown", listener);
+		document.body.addEventListener("keyup", listener);
+
+		return () => {
+			document.body.removeEventListener("keydown", listener);
+			document.body.removeEventListener("keyup", listener);
+		};
 	}, [semesterId, course.course_id]);
 
 	useEffect(() => {
@@ -1492,6 +2286,10 @@ function CourseItem({ course }: { course: CourseData }) {
 		let multiplier = 1;
 
 		const increment = () => {
+			const min = override.current ? 0 : (courseDetails?.credit_hours.min ?? 0);
+			const max = override.current
+				? 99
+				: (courseDetails?.credit_hours.max ?? 99);
 			updateStore((s) => ({
 				projectData: {
 					courses: s.projectData.courses.map((c) => {
@@ -1499,8 +2297,8 @@ function CourseItem({ course }: { course: CourseData }) {
 						return {
 							...c,
 							credit_hours: Math.min(
-								99,
-								Math.max(0, c.credit_hours + multiplier * adjustmentFactor),
+								max,
+								Math.max(min, c.credit_hours + multiplier * adjustmentFactor),
 							),
 						};
 					}),
@@ -1515,14 +2313,17 @@ function CourseItem({ course }: { course: CourseData }) {
 			clearTimeout(timeout);
 			clearInterval(interval);
 		};
-	}, [adjustmentFactor, course.course_id]);
+	}, [adjustmentFactor, course.course_id, courseDetails?.credit_hours]);
 
 	return (
 		<Reorder.Item
 			value={course}
 			dragListener={false}
 			dragControls={controls}
-			className="bg-background p-2 rounded-md flex flex-col gap-2 relative"
+			className="@container/card bg-background p-2 rounded-lg flex flex-col gap-2 relative border shadow"
+			whileDrag={{
+				scale: 1.02,
+			}}
 		>
 			<div className="flex items-center gap-2">
 				<Button
@@ -1551,32 +2352,127 @@ function CourseItem({ course }: { course: CourseData }) {
 					<Trash />
 				</Button>
 			</div>
-			<div className="flex items-start gap-2.5 text-xs px-2.5">
+			<div className="flex items-start gap-4.5 text-xs px-2.5">
 				<BookBookmark /> {courseDetails?.course_name}
 			</div>
-			<div className="flex items-start gap-2.5 text-xs px-2.5">
+			<div className="flex items-start gap-4.5 text-xs px-2.5">
 				<Coins /> Credit Hours: {courseDetails?.credit_hours.min}
 				{courseDetails?.credit_hours.min !== courseDetails?.credit_hours.max &&
 					`–${courseDetails?.credit_hours.max}`}
 			</div>
-			<div className="flex items-center gap-2.5 text-xs pl-2.5">
-				{course.credit_hours > (courseDetails?.credit_hours.max ?? 18) ||
-				course.credit_hours < (courseDetails?.credit_hours.min ?? 0) ? (
-					<span className="flex gap-2.5 flex-1 text-amber-500">
-						<AlertCircle />
-						<span className="flex-1">Credit Hour Mismatch</span>
-					</span>
-				) : (
-					<>
-						<Calculator />
-						<span className="flex-1">
-							Reported Credit Hours: {course.credit_hours}
-						</span>
-					</>
+			<div
+				className={cn(
+					"flex items-center gap-4.5 text-xs pl-2.5",
+					creditHourMismatch && "text-amber-500",
 				)}
-				<InputGroup className="w-27 absolute bottom-2 right-2">
+			>
+				<Calculator />
+				<span className="flex-1">
+					Reported Credit Hours: {course.credit_hours}
+					{creditHourMismatch && " (mismatch)"}
+				</span>
+			</div>
+			<div className="flex items-center gap-4.5 text-xs pl-2.5">
+				<NotebookText />
+				<span className="flex-1">
+					Provided Notes:{" "}
+					<span className={cn(!course.notes && "italic opacity-50")}>
+						{course.notes || "<none>"}
+					</span>
+				</span>
+			</div>
+			<div className="flex items-center gap-1.5">
+				<div
+					className="absolute"
+					ref={(el) => setContainer(el as HTMLElement)}
+				/>
+				<HoverCard>
+					<HoverCardTrigger
+						render={
+							<Button
+								size="sm"
+								variant="outline"
+								className="flex-1 justify-start"
+								onClick={() =>
+									updateStore({
+										appState: {
+											sectionSearch: {
+												open: true,
+												course: courseDetails,
+											},
+										},
+									})
+								}
+							/>
+						}
+					>
+						<Clock /> Sections
+						<span className="px-2 py-1 text-[0.5rem] rounded-full bg-primary/10 ml-auto -mr-1 flex items-center gap-0.5">
+							<Check /> {course?.sections.length} <Slash className="mx-1" />{" "}
+							<Group /> {courseDetails?.section_types.length}{" "}
+							<span className="hidden @sm:flex items-center gap-0.5">
+								<Slash className="mx-1" /> <List />{" "}
+								{courseDetails?.sections.length}
+							</span>
+						</span>
+					</HoverCardTrigger>
+					<HoverCardContent
+						container={container}
+						side="top"
+						align="start"
+						className="w-[100cqw]"
+						sideOffset={8}
+						alignOffset={-2}
+					>
+						<div className="flex gap-1 items-center">
+							<Check /> {course?.sections.length} selected section
+							{course?.sections.length !== 1 && "s"}
+						</div>
+						<div className="flex gap-1 items-center">
+							<Group /> {courseDetails?.section_types.length} section type
+							{courseDetails?.section_types.length !== 1 && "s"}
+						</div>
+						<div className="flex gap-1 items-center">
+							<List /> {courseDetails?.sections.length} total section
+							{courseDetails?.sections.length !== 1 && "s"}
+						</div>
+					</HoverCardContent>
+				</HoverCard>
+				<Popover>
+					<PopoverTrigger>
+						<Button size="icon-sm" variant="outline">
+							<NotebookText />
+						</Button>
+					</PopoverTrigger>
+					<PopoverContent
+						side="top"
+						align="end"
+						className="p-0 w-[100cqw]"
+						sideOffset={8}
+						alignOffset={-115}
+						container={container}
+					>
+						<Textarea
+							placeholder="Jot down some notes..."
+							className="resize-none h-22"
+							value={course.notes}
+							onChange={(evt) =>
+								updateStore((s) => ({
+									projectData: {
+										courses: s.projectData.courses.map((c) =>
+											c.course_id === course.course_id
+												? { ...c, notes: evt.target.value }
+												: c,
+										),
+									},
+								}))
+							}
+						/>
+					</PopoverContent>
+				</Popover>
+				<InputGroup className="w-27 h-8 ml-[-0.5px]">
 					<InputGroupButton
-						className="-ml-px border-r-border size-9 rounded-none rounded-l-md hover:bg-border"
+						className="-ml-px border-r-border size-8 rounded-none rounded-l-md hover:bg-border"
 						onMouseDown={(evt) =>
 							setAdjustmentFactor(-(evt.shiftKey ? 10 : evt.altKey ? 5 : 1))
 						}
@@ -1587,7 +2483,7 @@ function CourseItem({ course }: { course: CourseData }) {
 					<InputGroupInput
 						type="number"
 						value={course.credit_hours}
-						className="input font-mono text-right"
+						className="input font-mono text-center text-foreground h-8"
 						onChange={(evt) =>
 							updateStore((s) => ({
 								projectData: {
@@ -1605,7 +2501,7 @@ function CourseItem({ course }: { course: CourseData }) {
 						max={99}
 					/>
 					<InputGroupButton
-						className="-mr-px border-l-border size-9 rounded-none rounded-r-md hover:bg-border"
+						className="-mr-px border-l-border size-8 rounded-none rounded-r-md hover:bg-border"
 						onMouseDown={(evt) =>
 							setAdjustmentFactor(+(evt.shiftKey ? 10 : evt.altKey ? 5 : 1))
 						}

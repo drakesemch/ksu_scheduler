@@ -5,7 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { platform } from "@tauri-apps/plugin-os";
 import { cn } from "cn";
 import { Minus, Square, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 export const Route = createRootRoute({
@@ -24,7 +24,7 @@ function WindowControls() {
 	const cooldown = useRef(0);
 
 	useEffect(() => {
-		setTimeout(() => invoke("window_refocus"), 10);
+		setTimeout(() => invoke("window_refocus"), 200);
 		listen("projects", () => {
 			cooldown.current++;
 			if (cooldown.current === 1) {
@@ -73,7 +73,7 @@ function WindowControls() {
 				<button
 					type="button"
 					className={cn(
-						"size-10 grid place-items-center hover:bg-background! rounded-none motion-safe:transition-all outline-0!",
+						"size-10 grid place-items-center hover:bg-foreground/10! rounded-none motion-safe:transition-all outline-0!",
 						isMac &&
 							"size-3 [&_svg]:size-2! [&_svg]:stroke-black [&_svg]:opacity-0 hover:[&_svg]:opacity-100 rounded-full bg-yellow-500! hover:bg-yellow-500! p-0!",
 					)}
@@ -86,7 +86,7 @@ function WindowControls() {
 					<button
 						type="button"
 						className={cn(
-							"size-10 grid place-items-center hover:bg-background! rounded-none motion-safe:transition-all outline-0!",
+							"size-10 grid place-items-center hover:bg-foreground/10! rounded-none motion-safe:transition-all outline-0!",
 							isMac &&
 								"size-3 [&_svg]:size-2! [&_svg]:stroke-black [&_svg]:opacity-0 hover:[&_svg]:opacity-100 rounded-full bg-green-500! hover:bg-green-500! p-0!",
 						)}
@@ -119,7 +119,9 @@ function RootComponent() {
 			<div className="flex flex-col w-screen h-screen max-w-screen max-h-screen overflow-clip">
 				<WindowControls />
 				<main className="flex flex-1 w-full h-full flex-col">
-					<Outlet />
+					<Suspense>
+						<Outlet />
+					</Suspense>
 				</main>
 			</div>
 		</TooltipProvider>

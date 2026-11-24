@@ -100,33 +100,36 @@ async fn open_project(app: AppHandle, id: String) -> Result<(), String> {
         WebviewUrl::App(format!("/view/{id}").into()),
       )
       .title(format!(
-        "{} Schedule — KSU Scheduler",
+        "{} — KSU Scheduler",
         if project_name != "" {
           project_name
         } else {
-          SEMESTERS
-            .get()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|s| {
-              s.id
-                == PROJECT_STATES
-                  .lock()
-                  .unwrap()
-                  .iter()
-                  .find(|p| *p.0 == id)
-                  .unwrap()
-                  .1
-                  .data
-                  .read()
-                  .unwrap()
-                  .semester_id
-            })
-            .unwrap()
-            .name
-            .clone()
+          format!(
+            "{} Schedule",
+            SEMESTERS
+              .get()
+              .unwrap()
+              .lock()
+              .unwrap()
+              .iter()
+              .find(|s| {
+                s.id
+                  == PROJECT_STATES
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .find(|p| *p.0 == id)
+                    .unwrap()
+                    .1
+                    .data
+                    .read()
+                    .unwrap()
+                    .semester_id
+              })
+              .unwrap()
+              .name
+              .clone()
+          )
         }
       ))
       .min_inner_size(700.0, 500.0)
@@ -172,20 +175,23 @@ async fn set_project_data(app: AppHandle, id: String, data: ProjectData) {
     window
       .set_title(
         &(format!(
-          "{} Schedule — KSU Scheduler",
+          "{} — KSU Scheduler",
           if data.name != "" {
             data.clone().name
           } else {
-            SEMESTERS
-              .get()
-              .unwrap()
-              .lock()
-              .unwrap()
-              .iter()
-              .find(|s| s.id == data.clone().semester_id)
-              .unwrap()
-              .name
-              .clone()
+            format!(
+              "{} Schedule",
+              SEMESTERS
+                .get()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|s| s.id == data.clone().semester_id)
+                .unwrap()
+                .name
+                .clone()
+            )
           }
         )),
       )
@@ -203,6 +209,18 @@ async fn set_project_data(app: AppHandle, id: String, data: ProjectData) {
   app.emit("projects", projects).unwrap();
 }
 
+#[tauri::command]
+async fn reorder_projects(app: AppHandle, id: String, order: u16) {
+  {
+    let projects = PROJECT_STATES.lock().unwrap();
+    let project = projects.get(&id).unwrap();
+    project.data.write().unwrap().order = order;
+    project.write_order_to_file(&app);
+  }
+  let projects = PROJECT_STATES.lock().unwrap();
+  let projects = &*projects.values().collect_vec();
+  app.emit("projects", projects).unwrap();
+}
 #[tauri::command]
 async fn save_project(app: AppHandle, id: String) {
   {
@@ -225,9 +243,18 @@ async fn delete_project(app: AppHandle, id: String) {
   if let Some(window) = app.get_webview_window(&format!("project-{id}")) {
     window.close().unwrap();
   }
-  let mut projects = PROJECT_STATES.lock().unwrap();
-  projects.get(&id).unwrap().remove_file();
-  projects.remove(&id);
+  {
+    let mut projects = PROJECT_STATES.lock().unwrap();
+    projects.get(&id).unwrap().remove_file();
+    projects.remove(&id);
+  }
+
+  app
+    .emit(
+      "projects",
+      &*PROJECT_STATES.lock().unwrap().values().collect_vec(),
+    )
+    .unwrap();
 }
 
 #[tauri::command]
@@ -395,6 +422,7 @@ pub fn run() {
       open_downloads,
       start_download,
       remove_download,
+      reorder_projects,
       open_project,
       course_details,
       set_project_data,
@@ -599,7 +627,7 @@ async fn background_tasks(app: AppHandle) {
       let mut set = JoinSet::new();
 
       for sem in semesters {
-        set.spawn(async move {
+        set.spawn_blocking(move || {
           if sem.download_state == DownloadState::Downloaded {
             let catalog = CourseCatalog::from_file(sem.path.as_str());
             let mut course_catalog = COURSE_CATALOG.write().unwrap();
@@ -608,7 +636,11 @@ async fn background_tasks(app: AppHandle) {
         });
       }
 
-      while let Some(_) = set.join_next().await {}
+      while let Some(result) = set.join_next().await {
+        if let Err(error) = result {
+          log(format!("Course catalog indexing task failed: {error}").as_str());
+        }
+      }
       return;
     },
   );

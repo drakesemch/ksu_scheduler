@@ -53,7 +53,7 @@ const listStyles = (variant: TabsVariant) =>
 	cn(
 		"@container/tablist relative flex min-w-0",
 		variant === "underline" && "w-full gap-1 border-border border-b",
-		variant === "pill" && "w-fit gap-1 rounded-full bg-foreground/10 p-1",
+		variant === "pill" && "w-fit gap-1 rounded-full p-1",
 		variant === "segment" && "w-full gap-0 rounded-lg bg-foreground/10 p-1",
 	);
 
@@ -64,7 +64,7 @@ const tabStyles = (variant: TabsVariant) =>
 		"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 		"data-disabled:pointer-events-none data-active:text-foreground data-disabled:text-muted-foreground",
 		variant === "underline" && "rounded-none",
-		variant === "pill" && "rounded-full",
+		variant === "pill" && "h-auto px-4 py-0.5 rounded-full",
 		variant === "segment" && "min-w-0 flex-1 rounded-md",
 	);
 

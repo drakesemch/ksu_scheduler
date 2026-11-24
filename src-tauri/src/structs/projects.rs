@@ -61,6 +61,7 @@ impl Project {
         .title("KSU Scheduler Error")
         .kind(MessageDialogKind::Error)
         .blocking_show();
+      app.exit(1);
     }
     let data = data.unwrap();
     let data = serde_json::from_str(data.as_str());
@@ -71,6 +72,7 @@ impl Project {
         .title("KSU Scheduler Error")
         .kind(MessageDialogKind::Error)
         .blocking_show();
+      app.exit(1);
     }
     let data = data.unwrap();
 
@@ -98,6 +100,16 @@ impl Project {
     fs::write(&self.path, json!(self.data).to_string()).unwrap();
   }
 
+  pub fn write_order_to_file(&self, app: &AppHandle) {
+    let content = {
+      let saved_content = Project::open(app, &self.id.clone());
+      let mut saved_data = saved_content.data.write().unwrap();
+      saved_data.order = self.data.read().unwrap().order;
+      json!(*saved_data).to_string()
+    };
+    fs::write(&self.path, content).unwrap();
+  }
+
   pub fn remove_file(&self) {
     fs::remove_file(&self.path).unwrap();
   }
@@ -105,6 +117,7 @@ impl Project {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct ProjectData {
+  pub order: u16,
   pub name: String,
   pub semester_id: String,
   pub state: EnrollmentState,
@@ -114,6 +127,7 @@ pub struct ProjectData {
 impl ProjectData {
   pub fn default() -> Self {
     ProjectData {
+      order: 0,
       name: "".to_string(),
       semester_id: SEMESTERS
         .get()
@@ -133,6 +147,7 @@ impl ProjectData {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum EnrollmentState {
   Completed,
+  InProgress,
   Enrolled,
   Planned,
   Future,
@@ -143,4 +158,5 @@ pub struct CourseData {
   pub course_id: String,
   pub credit_hours: u8,
   pub sections: Vec<String>,
+  pub notes: String,
 }

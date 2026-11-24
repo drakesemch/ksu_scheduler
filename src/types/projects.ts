@@ -8,29 +8,47 @@ export interface Project {
 }
 
 export interface ProjectData {
+	order: number;
 	name: string;
 	semester_id: string;
 	state: EnrollmentState;
 	courses: CourseData[];
 }
 
-export type EnrollmentState = "Completed" | "Enrolled" | "Planned" | "Future";
+export type EnrollmentState =
+	| "Completed"
+	| "InProgress"
+	| "Enrolled"
+	| "Planned"
+	| "Future";
 
 export interface CourseData {
 	course_id: string;
 	credit_hours: number;
 	sections: string[];
+	notes: string;
 }
 
 export type ProjectState = Project[];
 
-import { CheckCircle, Clock, ClockFading, ReceiptText } from "lucide-react";
+import {
+	CheckCircle,
+	CircleDashedCheck,
+	Clock,
+	ClockFading,
+	ReceiptText,
+} from "lucide-react";
 
 export const enrollmentStates = [
 	{
 		id: "Completed",
 		icon: CheckCircle,
 		label: "Completed",
+	},
+	{
+		id: "InProgress",
+		icon: CircleDashedCheck,
+		label: "In Progress",
 	},
 	{
 		id: "Enrolled",

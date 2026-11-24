@@ -99,6 +99,6 @@ export interface Enrollment {
 
 export type CourseState = [string, Course[]];
 
-export function formatSectionType(sectionType: SectionType) {
-	return sectionType.replaceAll(/(?<=.+)(?=[A-Z])/g, " ");
+export function formatStructToText(label: string) {
+	return label.replaceAll(/(?<=.+)(?=[A-Z])/g, " ");
 }

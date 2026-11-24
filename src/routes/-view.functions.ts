@@ -3,13 +3,14 @@ import { invoke } from "@tauri-apps/api/core";
 import deepmerge from "deepmerge";
 import type { usePanelCallbackRef } from "react-resizable-panels";
 import type { ProjectData } from "@/types/projects";
-import type { CourseState, SemesterState } from "@/types/semesters";
+import type { Course, CourseState, SemesterState } from "@/types/semesters";
 
 export const store = createStore({
 	projectData: {
 		name: "",
 		semester_id: "",
 		state: "Future",
+		order: 0,
 		courses: [],
 	} as ProjectData,
 	refs: {
@@ -36,6 +37,13 @@ export const store = createStore({
 			selection: 0,
 			animate: true,
 		},
+		sectionSearch: {
+			open: false,
+			course: null as Course | null,
+			selection: 0,
+			animate: true,
+		},
+		creditHourMismatch: [] as string[],
 	},
 });
 
