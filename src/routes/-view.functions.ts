@@ -28,7 +28,7 @@ export const store = createStore({
 		defaultScheduleName: "",
 		sidebarCollapsed: false,
 		previewCollapsed: false,
-		selectionTabSelection: "courses" as "courses" | "sections",
+		selectionTabSelection: "courses" as "courses" | "generator",
 		previewTabSelection: "list" as "list" | "week",
 		courseSearch: {
 			open: false,

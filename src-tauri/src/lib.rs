@@ -132,8 +132,8 @@ async fn open_project(app: AppHandle, id: String) -> Result<(), String> {
           )
         }
       ))
-      .min_inner_size(700.0, 500.0)
-      .inner_size(800.0, 600.0)
+      .min_inner_size(800.0, 600.0)
+      .inner_size(1000.0, 700.0)
       .decorations(false)
       .transparent(true)
       .visible(false)

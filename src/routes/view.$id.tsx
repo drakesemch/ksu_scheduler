@@ -18,6 +18,7 @@ import {
 	Clock,
 	Coins,
 	CornerDownLeft,
+	Dot,
 	Download,
 	Eye,
 	GraduationCap,
@@ -35,10 +36,13 @@ import {
 	Shapes,
 	Sigma,
 	Slash,
+	Sparkles,
 	Square,
+	TextInitial,
 	Trash,
 	Upload,
 	UserPlus,
+	UserRoundCheck,
 	UsersRound,
 	Workflow,
 	X,
@@ -53,6 +57,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useAsync } from "react-async-hook";
 import { usePanelCallbackRef } from "react-resizable-panels";
 import TabsRoot, {
 	TabsIndicator,
@@ -120,6 +125,8 @@ import {
 import {
 	type Course,
 	type CourseState,
+	type DaysOfWeek,
+	daysOfWeek,
 	formatStructToText,
 	type SemesterState,
 } from "@/types/semesters";
@@ -361,13 +368,13 @@ function HomeComponent() {
 			},
 		});
 	});
-	// useHotkey("S", () => {
-	// 	updateStore({
-	// 		appState: {
-	// 			selectionTabSelection: "sections",
-	// 		},
-	// 	});
-	// });
+	useHotkey("G", () => {
+		updateStore({
+			appState: {
+				selectionTabSelection: "generator",
+			},
+		});
+	});
 	useHotkey("P", () => {
 		updateStore((s) => ({
 			appState: {
@@ -468,7 +475,7 @@ function HomeComponent() {
 						<ResizablePanel
 							id="preview"
 							panelRef={setPreviewPanelRef}
-							minSize={170}
+							minSize={400}
 							defaultSize="50%"
 							collapsible
 							collapsedSize={8}
@@ -879,8 +886,8 @@ function CourseSearch() {
 						<DialogTrigger
 							render={
 								<Button
-									variant="secondary"
 									size="sm"
+									variant="secondary"
 									disabled={
 										semesters.find((s) => s.id === selectedSemester)
 											?.download_state !== "Downloaded"
@@ -1309,7 +1316,7 @@ function CourseSearch() {
 								</>
 							);
 						})()}
-						<div className="mt-auto -mx-2 -mr-4 flex gap-2 justify-between">
+						<div className="mt-auto -ml-4 -mr-6 flex gap-2 justify-between border-t pt-2 px-2">
 							<Button
 								variant="outline"
 								className="rounded-lg"
@@ -1696,254 +1703,276 @@ function SectionPreview() {
 						<span className="text-xs text-muted-foreground font-bold flex items-center gap-1 px-4 pt-2">
 							<Info className="stroke-3" /> Details
 						</span>
-						<TabsRoot className="h-full">
-							<TabsPanel animated value="details" className="min-h-0 p-0">
-								<ScrollArea
-									className="w-full flex-1 overflow-y-clip [&>div]:scroll-px-2 [&>div]:scroll-py-20 p-0 max-h-full [&>div]:h-86.75 -mr-4"
-									overflowEdgeThreshold={10000}
-								>
-									<div className="flex flex-col gap-2 px-4 pb-8">
-										{(() => {
-											const section = sections?.[selection];
+						<ScrollArea
+							className="w-full flex-1 overflow-y-clip [&>div]:scroll-px-2 [&>div]:scroll-py-20 p-0 max-h-full [&>div]:h-86.75 -mr-4"
+							overflowEdgeThreshold={10000}
+						>
+							<div className="flex flex-col gap-2 px-4 pb-8">
+								{(() => {
+									const section = sections?.[selection];
 
-											return (
-												<>
-													<h2 className="text-xl font-bold flex items-start gap-2 text-foreground mb-2">
-														<ListTree className="stroke-3 shrink-0 mt-1.5" />{" "}
-														<span className="h-5">
-															Section: {section?.section}
-														</span>
-													</h2>
-													<span className="text-xs text-muted-foreground flex items-start gap-2">
-														<BookBookmark className="shrink-0 mx-1 stroke-foreground stroke-2" />
-														<div className="flex-1">
-															<div className="text-foreground font-bold">
-																Course:
-															</div>
-															<span>
-																{course?.course_id}: {course?.course_name}
+									return (
+										<>
+											<h2 className="text-xl font-bold flex items-start gap-2 text-foreground mb-2">
+												<ListTree className="stroke-3 shrink-0 mt-1.5" />{" "}
+												<span className="h-5">Section: {section?.section}</span>
+											</h2>
+											<span className="text-xs text-muted-foreground flex items-start gap-2">
+												<BookBookmark className="shrink-0 mx-1 stroke-foreground stroke-2" />
+												<div className="flex-1">
+													<div className="text-foreground font-bold">
+														Course:
+													</div>
+													<span>
+														{course?.course_id}: {course?.course_name}
+													</span>
+												</div>
+											</span>
+											<span className="text-xs text-muted-foreground flex items-start gap-2">
+												<Shapes className="shrink-0 mx-1 stroke-foreground stroke-2" />
+												<div className="flex-1">
+													<div className="text-foreground font-bold">
+														Section Type:
+													</div>
+													<span>{section?.section_type}</span>
+												</div>
+											</span>
+											<span className="text-xs text-muted-foreground flex items-start gap-2">
+												<UsersRound className="shrink-0 mx-1 stroke-foreground stroke-2" />
+												<div className="flex-1">
+													<div className="text-foreground font-bold">
+														Enrollment:
+													</div>
+													<span
+														className={cn(
+															(section?.enrollment.enrolled ?? 0) >=
+																(section?.enrollment.capacity ?? 0) &&
+																"text-amber-500",
+														)}
+													>
+														{section?.enrollment.enrolled} enrolled /{" "}
+														{section?.enrollment.capacity} capacity
+													</span>
+												</div>
+											</span>
+											<span className="text-xs text-muted-foreground flex items-start gap-2">
+												<UserPlus className="shrink-0 mx-1 stroke-foreground stroke-2" />
+												<div className="flex-1">
+													<div className="text-foreground font-bold">
+														Waitlisted:
+													</div>
+													<span
+														className={cn(
+															(section?.enrollment.waitlisted ?? 0) > 0 &&
+																"text-amber-500",
+														)}
+													>
+														{section?.enrollment.waitlisted ?? 0} waiting
+													</span>
+												</div>
+											</span>
+											<span className="text-xs text-muted-foreground flex items-start gap-2">
+												<Building className="shrink-0 mx-1 stroke-foreground stroke-2" />
+												<div className="flex-1">
+													<div className="text-foreground font-bold">
+														Department:
+													</div>
+													<span>
+														{section?.department.replaceAll("\\n", "")}
+													</span>
+												</div>
+											</span>
+											<span className="text-xs text-muted-foreground flex items-start gap-2">
+												<GraduationCap className="shrink-0 mx-1 stroke-foreground stroke-2" />
+												<div className="flex-1">
+													<div className="text-foreground font-bold">
+														Instructors:
+													</div>
+													<span>
+														{JSON.stringify(section?.instructors)?.trim() ===
+															'[""]' && (
+															<span className="text-xs text-muted-foreground italic">
+																none
 															</span>
-														</div>
+														)}
+														{section?.instructors
+															.map((i) => (
+																<Button
+																	key={i}
+																	variant="link"
+																	className="text-xs h-auto p-0"
+																	onClick={() =>
+																		openUrl(
+																			`https://www.ratemyprofessors.com/search/professors/?q=${i} ${section?.department.replaceAll("\\n", "")} kansas state university`,
+																		)
+																	}
+																>
+																	{i}
+																</Button>
+															))
+															.reduce((l, r) => (
+																<>
+																	{l}, {r}
+																</>
+															))}
 													</span>
-													<span className="text-xs text-muted-foreground flex items-start gap-2">
-														<Shapes className="shrink-0 mx-1 stroke-foreground stroke-2" />
-														<div className="flex-1">
-															<div className="text-foreground font-bold">
-																Section Type:
-															</div>
-															<span>{section?.section_type}</span>
-														</div>
-													</span>
-													<span className="text-xs text-muted-foreground flex items-start gap-2">
-														<UsersRound className="shrink-0 mx-1 stroke-foreground stroke-2" />
-														<div className="flex-1">
-															<div className="text-foreground font-bold">
-																Enrollment:
-															</div>
-															<span
-																className={cn(
-																	(section?.enrollment.enrolled ?? 0) >=
-																		(section?.enrollment.capacity ?? 0) &&
-																		"text-amber-500",
-																)}
-															>
-																{section?.enrollment.enrolled} enrolled /{" "}
-																{section?.enrollment.capacity} capacity
-															</span>
-														</div>
-													</span>
-													<span className="text-xs text-muted-foreground flex items-start gap-2">
-														<UserPlus className="shrink-0 mx-1 stroke-foreground stroke-2" />
-														<div className="flex-1">
-															<div className="text-foreground font-bold">
-																Waitlisted:
-															</div>
-															<span
-																className={cn(
-																	(section?.enrollment.waitlisted ?? 0) > 0 &&
-																		"text-amber-500",
-																)}
-															>
-																{section?.enrollment.waitlisted ?? 0} waiting
-															</span>
-														</div>
-													</span>
-													<span className="text-xs text-muted-foreground flex items-start gap-2">
-														<Building className="shrink-0 mx-1 stroke-foreground stroke-2" />
-														<div className="flex-1">
-															<div className="text-foreground font-bold">
-																Department:
-															</div>
-															<span>
-																{section?.department.replaceAll("\\n", "")}
-															</span>
-														</div>
-													</span>
-													<span className="text-xs text-muted-foreground flex items-start gap-2">
-														<GraduationCap className="shrink-0 mx-1 stroke-foreground stroke-2" />
-														<div className="flex-1">
-															<div className="text-foreground font-bold">
-																Instructors:
-															</div>
-															<span>
-																{section?.instructors
-																	.map((i) => (
-																		<Button
-																			key={i}
-																			variant="link"
-																			className="text-xs h-auto p-0"
-																			onClick={() =>
-																				openUrl(
-																					`https://www.ratemyprofessors.com/search/professors/?q=${i} ${section?.department.replaceAll("\\n", "")} kansas state university`,
-																				)
-																			}
-																		>
-																			{i}
-																		</Button>
-																	))
-																	.reduce((l, r) => (
-																		<>
-																			{l}, {r}
-																		</>
-																	))}
-															</span>
-														</div>
-													</span>
-													<span className="text-xs text-muted-foreground flex items-start gap-2">
-														<UserPlus className="shrink-0 mx-1 stroke-foreground stroke-2" />
-														<div className="flex-1">
-															<div className="text-foreground font-bold">
-																Meeting Details:
-															</div>
-															<ul className="list-disc ml-4 font-mono">
-																{section?.meeting_details.map((m) => {
-																	const startDate = new Date(
-																		m.date?.start.year ?? 0,
-																		(m.date?.start.month ?? 0) + 1,
-																		m.date?.start.day,
-																	).toLocaleDateString("en-US", {
-																		day: "numeric",
-																		month: "short",
-																	});
-																	const endDate = new Date(
-																		m.date?.end.year ?? 0,
-																		(m.date?.end.month ?? 0) + 1,
-																		m.date?.end.day,
-																	).toLocaleDateString("en-US", {
-																		day: "numeric",
-																		month: "short",
-																	});
-																	return (
-																		<li key={JSON.stringify(m)}>
-																			<span>
-																				{startDate !== endDate
-																					? `${startDate} – ${endDate}`
-																					: startDate}{" "}
-																				({formatStructToText(m.method)})
-																			</span>
-																			<ul className="list-disc ml-4">
-																				{(() => {
-																					if (m.days.length !== 0) return;
-																					if (m.by_appointment) {
-																						return (
-																							<li className="italic">
-																								By Appointment Only
-																							</li>
-																						);
-																					} else if (m.online) {
-																						return (
-																							<li className="italic">
-																								Online Only
-																							</li>
-																						);
-																					} else {
-																						return (
-																							<li className="italic opacity-50">
-																								No times provided
-																							</li>
-																						);
-																					}
-																				})()}
-																				{m.days.map((d) => (
-																					<li key={d} className="font-mono">
-																						{d}s:{" "}
-																						{m.time
-																							? `${Temporal.PlainTime.from({
-																									hour: m.time.start.hour,
-																									minute: m.time.start.minute,
-																								})
-																									.toLocaleString("en-US", {
-																										hour: "2-digit",
-																										minute: "2-digit",
-																									})
-																									.padStart(
-																										8,
-																										"0",
-																									)} – ${Temporal.PlainTime.from(
-																									{
-																										hour: m.time.end.hour,
-																										minute: m.time.end.minute,
-																									},
-																								)
-																									.toLocaleString("en-US", {
-																										hour: "2-digit",
-																										minute: "2-digit",
-																									})
-																									.padStart(8, "0")}`
-																							: ""}
+												</div>
+											</span>
+											<span className="text-xs text-muted-foreground flex items-start gap-2">
+												<CalendarClock className="shrink-0 mx-1 stroke-foreground stroke-2" />
+												<div className="flex-1">
+													<div className="text-foreground font-bold">
+														Meeting Details:
+													</div>
+													<ul className="list-disc ml-4 font-mono">
+														{section?.meeting_details.map((m) => {
+															const startDate = new Date(
+																m.date?.start.year ?? 0,
+																(m.date?.start.month ?? 0) - 1,
+																m.date?.start.day,
+															).toLocaleDateString("en-US", {
+																day: "numeric",
+																month: "short",
+															});
+															const endDate = new Date(
+																m.date?.end.year ?? 0,
+																(m.date?.end.month ?? 0) - 1,
+																m.date?.end.day,
+															).toLocaleDateString("en-US", {
+																day: "numeric",
+																month: "short",
+															});
+															return (
+																<li key={JSON.stringify(m)}>
+																	<span>
+																		{startDate !== endDate
+																			? `${startDate} – ${endDate}`
+																			: new Date(
+																					m.date?.start.year ?? 0,
+																					(m.date?.start.month ?? 0) - 1,
+																					m.date?.start.day,
+																				).toLocaleDateString("en-US", {
+																					day: "numeric",
+																					month: "short",
+																					weekday: "short",
+																				})}{" "}
+																		({formatStructToText(m.method)})
+																	</span>
+																	<ul className="list-disc ml-4">
+																		{(() => {
+																			if (m.days.length !== 0) return;
+																			if (m.by_appointment) {
+																				return (
+																					<li className="italic">
+																						By Appointment Only
 																					</li>
-																				))}
-																			</ul>
-																		</li>
-																	);
-																})}
-															</ul>
-														</div>
+																				);
+																			} else if (m.online) {
+																				return (
+																					<li className="italic">
+																						Online Only
+																					</li>
+																				);
+																			} else {
+																				return (
+																					<li className="italic opacity-50">
+																						No times provided
+																					</li>
+																				);
+																			}
+																		})()}
+																		{m.days.map((d) => (
+																			<li key={d} className="font-mono">
+																				{JSON.stringify(m.date?.start) !==
+																					JSON.stringify(m.date?.end) &&
+																					`${d}s: `}
+																				{m.time
+																					? `${Temporal.PlainTime.from({
+																							hour: m.time.start.hour,
+																							minute: m.time.start.minute,
+																						})
+																							.toLocaleString("en-US", {
+																								hour: "2-digit",
+																								minute: "2-digit",
+																							})
+																							.padStart(
+																								8,
+																								"0",
+																							)} – ${Temporal.PlainTime.from({
+																							hour: m.time.end.hour,
+																							minute: m.time.end.minute,
+																						})
+																							.toLocaleString("en-US", {
+																								hour: "2-digit",
+																								minute: "2-digit",
+																							})
+																							.padStart(8, "0")}`
+																					: ""}
+																			</li>
+																		))}
+																	</ul>
+																</li>
+															);
+														})}
+													</ul>
+												</div>
+											</span>
+											<span className="text-xs text-muted-foreground flex items-start gap-2">
+												<TextInitial className="shrink-0 mx-1 stroke-foreground stroke-2" />
+												<div className="flex-1">
+													<div className="text-foreground font-bold">
+														Additional Provided Information:
+													</div>
+													<ul className="list-disc ml-4 mt-1 w-full pr-4">
+														{section?.additional_information.filter(
+															(l) => l.trim() !== "",
+														).length === 0 && (
+															<i className="text-xs text-muted-foreground italic -ml-4">
+																none
+															</i>
+														)}
+														{section?.additional_information
+															.filter((l) => l.trim() !== "")
+															.map((line) => (
+																<li key={line}>{line}</li>
+															))}
+													</ul>
+												</div>
+											</span>
+											<span className="text-xs text-muted-foreground flex items-start gap-2">
+												<UserRoundCheck className="shrink-0 mx-1 stroke-foreground stroke-2" />
+												<div className="flex-1">
+													<div className="text-foreground font-bold">
+														Special Considerations:
+													</div>
+													<span>
+														{section?.special_considerations || (
+															<i className="text-xs text-muted-foreground italic">
+																none
+															</i>
+														)}
 													</span>
-												</>
-											);
-										})()}
-									</div>
-								</ScrollArea>
-							</TabsPanel>
-							<TabsPanel
-								animated
-								value="list"
-								className="h-full flex flex-col gap-2 p-0"
-							></TabsPanel>
-							<TabsPanel
-								animated
-								value="week"
-								className="h-full flex flex-col gap-2 p-0"
-							></TabsPanel>
-							<TabsList
-								variant="pill"
-								className="flex items-center w-auto -mr-2 border-t rounded-none p-2 pl-4"
+												</div>
+											</span>
+										</>
+									);
+								})()}
+							</div>
+						</ScrollArea>
+						<div className="w-[calc(100%+0.5rem)] p-2 pl-4 border-t -mt-2 flex items-center justify-end">
+							<Button
+								variant="secondary"
+								className="rounded-lg ml-auto"
+								onClick={() => {
+									select(sections?.[selection]?.section ?? "");
+								}}
 							>
-								<TabsTab value="details" className="text-xs h-7">
-									<Info /> Details
-								</TabsTab>
-								<TabsTab value="list" className="text-xs h-7">
-									<List /> List View
-								</TabsTab>
-								<TabsTab value="week" className="text-xs h-7">
-									<CalendarClock /> Week View
-								</TabsTab>
-								<TabsIndicator />
-								<Button
-									variant="secondary"
-									className="rounded-lg ml-auto"
-									onClick={() => {
-										select(sections?.[selection]?.section ?? "");
-									}}
-								>
-									{isSelected ? "Remove" : "Select"}
-									<Kbd className="text-primary! bg-primary/10!">
-										<CornerDownLeft />
-									</Kbd>
-								</Button>
-							</TabsList>
-						</TabsRoot>
+								{isSelected ? "Remove" : "Select"}
+								<Kbd className="text-primary! bg-primary/10!">
+									<CornerDownLeft />
+								</Kbd>
+							</Button>
+						</div>
 					</div>
 				</div>
 			</DialogContent>
@@ -1986,6 +2015,24 @@ function SelectionPanel() {
 			>
 				<TabsList variant="underline">
 					<TabsTab
+						value="generator"
+						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
+					>
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<span className="flex items-center gap-1">
+										<Sparkles />
+										<span data-label>Generator</span>
+									</span>
+								}
+							/>
+							<TooltipContent side="bottom" sideOffset={16}>
+								Generator <Kbd>g</Kbd>
+							</TooltipContent>
+						</Tooltip>
+					</TabsTab>
+					<TabsTab
 						value="courses"
 						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
 					>
@@ -2003,24 +2050,6 @@ function SelectionPanel() {
 							</TooltipContent>
 						</Tooltip>
 					</TabsTab>
-					{/* <TabsTab
-						value="sections"
-						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
-					>
-						<Tooltip>
-							<TooltipTrigger
-								render={
-									<span className="flex items-center gap-1">
-										<ListClock />
-										<span data-label>Sections</span>
-									</span>
-								}
-							/>
-							<TooltipContent side="bottom" sideOffset={16}>
-								Sections <Kbd>s</Kbd>
-							</TooltipContent>
-						</Tooltip>
-					</TabsTab> */}
 					<TabsIndicator />
 					<button
 						type="button"
@@ -2071,12 +2100,13 @@ function SelectionPanel() {
 						</div>
 					</ScrollArea>
 				</TabsPanel>
-				<TabsPanel animated value="sections" className="p-2">
+				<TabsPanel animated value="generator" className="p-2">
 					<h2 className="text-xl flex items-center gap-1 text-foreground font-bold mt-2">
-						<ListClock /> Sections
+						<ListClock /> Generator
 					</h2>
 					<p className="text-xs text-muted-foreground">
-						Select section timings or use magic!
+						Select desired course in order of importance. Then click "generate"
+						to find possible schedules.
 					</p>
 				</TabsPanel>
 			</TabsRoot>
@@ -2113,8 +2143,11 @@ function SelectionPanel() {
 						</span>
 					);
 				})()}
-				<CourseSearch />
-				<SectionPreview />
+				<div className="flex gap-1 items-center">
+					{selection === "generator" && <SectionGenerator />}
+					{selection === "courses" && <CourseSearch />}
+					<SectionPreview />
+				</div>
 			</div>
 		</>
 	);
@@ -2122,12 +2155,100 @@ function SelectionPanel() {
 
 function PreviewPanel() {
 	// App State
+	const previewPanelOpen = useSelector(
+		store,
+		(s) => !s.appState.previewCollapsed,
+	);
 	const selection = useSelector(store, (s) => s.appState.previewTabSelection);
+
+	// Project State
+	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
+	const selectedCourses = useSelector(store, (s) => s.projectData.courses);
+
+	// Other State
+	const { result: coursesDetails } = useAsync(async () => {
+		return await Promise.all(
+			selectedCourses.map(
+				async (course) =>
+					await invoke<Course | null>("course_details", {
+						semesterId: semesterId,
+						courseId: course.course_id,
+					}),
+			),
+		);
+	}, [semesterId, selectedCourses]);
+
+	const items = useMemo(
+		() =>
+			selectedCourses?.flatMap((course) => {
+				type Item = Parameters<typeof ListPreview>[number]["items"][number];
+				const courseDetails = coursesDetails?.find(
+					(c) => c?.course_id === course.course_id,
+				);
+				return course.sections.flatMap((section) => {
+					const sectionDetails = courseDetails?.sections.find(
+						(s) => s.section === section,
+					);
+
+					const repeatedTimeInformation = new Set<string>();
+
+					return (
+						sectionDetails?.meeting_details.flatMap((m) =>
+							m.days
+								.flatMap((d) => {
+									const key = `${d}${JSON.stringify(m.time)}`;
+
+									if (repeatedTimeInformation.has(key)) return undefined;
+									repeatedTimeInformation.add(key);
+
+									return {
+										dateRanges:
+											sectionDetails?.meeting_details.reduce(
+												(p, mm) => [
+													...p,
+													...mm.days
+														.filter(
+															(dd) =>
+																dd === d &&
+																JSON.stringify(mm.time) ===
+																	JSON.stringify(m.time),
+														)
+														.map(() => ({
+															start: Temporal.PlainDate.from(
+																mm.date?.start ?? "",
+															),
+															end: Temporal.PlainDate.from(mm.date?.end ?? ""),
+														})),
+												],
+												[] as {
+													start: Temporal.PlainDate;
+													end: Temporal.PlainDate;
+												}[],
+											) ?? [],
+										dayOfWeek: d,
+										eventName: `${course?.course_id}: ${courseDetails?.course_name}`,
+										description: `${sectionDetails.section_type} — Section: ${section}`,
+										time: {
+											start: Temporal.PlainTime.from(m.time?.start ?? ""),
+											end: Temporal.PlainTime.from(m.time?.end ?? ""),
+										},
+									} as Item;
+								})
+								.filter((v) => v !== undefined),
+						) ?? []
+					);
+				});
+			}),
+		[coursesDetails?.find, selectedCourses?.flatMap],
+	);
 
 	return (
 		<>
 			<TabsRoot
-				className="w-auto h-[calc(100%-3rem-1px)] overflow-hidden"
+				className={cn(
+					"w-auto h-[calc(100%-3rem-1px)] overflow-hidden",
+					!previewPanelOpen && "h-0",
+				)}
 				value={selection}
 				onValueChange={(v) =>
 					updateStore({ appState: { previewTabSelection: v } })
@@ -2172,21 +2293,33 @@ function PreviewPanel() {
 					</TabsTab>
 					<TabsIndicator />
 				</TabsList>
-				<TabsPanel animated value="list" className="p-2">
-					<h2 className="text-xl flex items-center gap-1 text-foreground font-bold mt-2">
-						<List /> List View
-					</h2>
-					<p className="text-xs text-muted-foreground">
-						Course & section timings in a list form.
-					</p>
+				<TabsPanel animated value="list" className="p-0">
+					<ScrollArea className="h-[calc(100vh-8.25rem+1px)]">
+						<div className="flex flex-col gap-1 p-2">
+							<h2 className="text-xl flex items-center gap-1 text-foreground font-bold mt-2">
+								<List /> List View
+							</h2>
+							<p className="text-xs text-muted-foreground">
+								Course & section timings in a list form.
+							</p>
+							<ListPreview items={items} />
+						</div>
+					</ScrollArea>
 				</TabsPanel>
-				<TabsPanel animated value="week" className="p-2">
-					<h2 className="text-xl flex items-center gap-1 text-foreground font-bold mt-2">
-						<CalendarClock /> Week View
-					</h2>
-					<p className="text-xs text-muted-foreground">
-						Course & section timings in a week view.
-					</p>
+				<TabsPanel animated value="week" className="p-0">
+					<ScrollArea className="h-[calc(100vh-8.25rem+1px)]">
+						<div className="flex flex-col gap-1 w-[calc((30ch+0.5rem)*7)]">
+							<div className="flex flex-col gap-1 p-2 sticky left-0 w-max">
+								<h2 className="text-xl flex items-center gap-1 text-foreground font-bold mt-2">
+									<CalendarClock /> Week View
+								</h2>
+								<p className="text-xs text-muted-foreground">
+									Course & section timings in a week view.
+								</p>
+							</div>
+							<WeekPreview items={items} />
+						</div>
+					</ScrollArea>
 				</TabsPanel>
 			</TabsRoot>
 			<div className="p-2 border-t flex justify-end">
@@ -2353,7 +2486,10 @@ function CourseItem({ course }: { course: CourseData }) {
 				</Button>
 			</div>
 			<div className="flex items-start gap-4.5 text-xs px-2.5">
-				<BookBookmark /> {courseDetails?.course_name}
+				<BookBookmark className="mt-0.5" />{" "}
+				<span className="text-pretty line-clamp-2 h-8">
+					{courseDetails?.course_name}
+				</span>
 			</div>
 			<div className="flex items-start gap-4.5 text-xs px-2.5">
 				<Coins /> Credit Hours: {courseDetails?.credit_hours.min}
@@ -2372,11 +2508,16 @@ function CourseItem({ course }: { course: CourseData }) {
 					{creditHourMismatch && " (mismatch)"}
 				</span>
 			</div>
-			<div className="flex items-center gap-4.5 text-xs pl-2.5">
-				<NotebookText />
+			<div className="flex items-start gap-4.5 text-xs pl-2.5">
+				<NotebookText className="mt-0.5" />
 				<span className="flex-1">
 					Provided Notes:{" "}
-					<span className={cn(!course.notes && "italic opacity-50")}>
+					<span
+						className={cn(
+							"line-clamp-2 h-8",
+							!course.notes && "italic opacity-50",
+						)}
+					>
 						{course.notes || "<none>"}
 					</span>
 				</span>
@@ -2454,7 +2595,7 @@ function CourseItem({ course }: { course: CourseData }) {
 					>
 						<Textarea
 							placeholder="Jot down some notes..."
-							className="resize-none h-22"
+							className="resize-none h-30"
 							value={course.notes}
 							onChange={(evt) =>
 								updateStore((s) => ({
@@ -2512,5 +2653,313 @@ function CourseItem({ course }: { course: CourseData }) {
 				</InputGroup>
 			</div>
 		</Reorder.Item>
+	);
+}
+
+function SectionGenerator() {
+	return (
+		<Button size="sm" variant="secondary">
+			Generate <Sparkles />
+		</Button>
+	);
+}
+
+function ListPreview({
+	items,
+}: {
+	items: {
+		eventName: string;
+		description?: string;
+		time: {
+			start: Temporal.PlainTime;
+			end: Temporal.PlainTime;
+		};
+		dayOfWeek: DaysOfWeek;
+		dateRanges: {
+			start: Temporal.PlainDate;
+			end: Temporal.PlainDate;
+		}[];
+	}[];
+}) {
+	// https://stackoverflow.com/questions/3426404/create-a-hexadecimal-colour-based-on-a-string-with-javascript
+	const stringToColor = useCallback((str: string) => {
+		let hash = 0;
+		str.split("").forEach((char) => {
+			hash = char.charCodeAt(0) + ((hash << 5) - hash);
+		});
+		let colour = "#";
+		for (let i = 0; i < 3; i++) {
+			const value = (hash >> (i * 8)) & 0xff;
+			colour += value.toString(16).padStart(2, "0");
+		}
+		return colour;
+	}, []);
+
+	const BLOCK_HEIGHT = 2; /* 2rem (~8px) for 15m blocks */
+
+	return (
+		<div className="flex flex-col gap-2">
+			{daysOfWeek.map((dow) => (
+				<div key={dow} className="flex flex-col gap-2">
+					<h2 className="text-lg font-black">{dow}</h2>
+					{items
+						.filter((i) => i.dayOfWeek === dow)
+						.sort((a, b) =>
+							Temporal.PlainTime.compare(a.time.start, b.time.start),
+						).length === 0 && (
+						<span className="text-xs w-full flex items-center justify-center gap-2 py-8">
+							Your day is clear!
+						</span>
+					)}
+					{items
+						.filter((i) => i.dayOfWeek === dow)
+						.sort((a, b) =>
+							Temporal.PlainTime.compare(a.time.start, b.time.start),
+						)
+						.map((d) => {
+							return (
+								<div
+									key={d.eventName}
+									className="bg-background rounded-md shadow px-4 py-2 pl-6 relative @container/card h-30 flex flex-col"
+									style={{
+										height: `${((d.time.end.hour * 60 + d.time.end.minute - (d.time.start.hour * 60 + d.time.start.minute)) / 15) * BLOCK_HEIGHT}rem`,
+									}}
+								>
+									<div
+										className="w-1 absolute inset-2 rounded-md"
+										style={{
+											background: stringToColor(d.eventName),
+										}}
+									/>
+									<h3 className="font-black truncate">{d.eventName}</h3>
+									<p className="text-xs text-muted-foreground">
+										{d.description}
+									</p>
+									<div className="flex flex-col gap-1 items-start justify-between mt-auto">
+										<span className="@sm/card:flex text-xs text-muted-foreground hidden items-center gap-0.5">
+											{d.dateRanges.map((r, i) => {
+												const startDate = new Date(
+													r.start.year ?? 0,
+													(r.start.month ?? 0) - 1,
+													r.start.day,
+												).toLocaleDateString("en-US", {
+													day: "numeric",
+													month: "short",
+												});
+												const endDate = new Date(
+													r.end.year ?? 0,
+													(r.end.month ?? 0) - 1,
+													r.end.day,
+												).toLocaleDateString("en-US", {
+													day: "numeric",
+													month: "short",
+												});
+
+												return (
+													<>
+														{i !== 0 && <Dot />}
+														{startDate !== endDate
+															? `${startDate} – ${endDate}`
+															: new Date(
+																	r.start.year ?? 0,
+																	(r.start.month ?? 0) - 1,
+																	r.start.day,
+																).toLocaleDateString("en-US", {
+																	day: "numeric",
+																	month: "short",
+																	weekday: "short",
+																})}{" "}
+													</>
+												);
+											})}
+										</span>
+										<span className="text-xs font-black text-foreground">
+											{d.time.start.toLocaleString("en-US", {
+												hour: "2-digit",
+												minute: "2-digit",
+												hour12: true,
+											})}{" "}
+											–{" "}
+											{d.time.end.toLocaleString("en-US", {
+												hour: "2-digit",
+												minute: "2-digit",
+												hour12: true,
+											})}{" "}
+										</span>
+									</div>
+								</div>
+							);
+						})}
+				</div>
+			))}
+		</div>
+	);
+}
+
+function WeekPreview({
+	items,
+}: {
+	items: {
+		eventName: string;
+		description?: string;
+		time: {
+			start: Temporal.PlainTime;
+			end: Temporal.PlainTime;
+		};
+		dayOfWeek: DaysOfWeek;
+		dateRanges: {
+			start: Temporal.PlainDate;
+			end: Temporal.PlainDate;
+		}[];
+	}[];
+}) {
+	// https://stackoverflow.com/questions/3426404/create-a-hexadecimal-colour-based-on-a-string-with-javascript
+	const stringToColor = useCallback((str: string) => {
+		let hash = 0;
+		str.split("").forEach((char) => {
+			hash = char.charCodeAt(0) + ((hash << 5) - hash);
+		});
+		let colour = "#";
+		for (let i = 0; i < 3; i++) {
+			const value = (hash >> (i * 8)) & 0xff;
+			colour += value.toString(16).padStart(2, "0");
+		}
+		return colour;
+	}, []);
+
+	const BLOCK_HEIGHT = 2; /* 2rem (~8px) for 15m blocks */
+	const START_HOUR = 7; // 7am
+	const END_HOUR = 21; // 9pm
+	const blocks = (END_HOUR - START_HOUR) * 4;
+	// 7am - 9pm ==> 14h (56blks)
+
+	return (
+		<div className="relative flex @container/view w-[calc((30ch+0.5rem)*7)]">
+			<div className="sticky left-0 mt-10 w-[12ch] pr-4">
+				<div className="relative w-full bg-background">
+					{Array.from({ length: blocks + 1 }).map((_, i) => (
+						<div
+							// biome-ignore lint/suspicious/noArrayIndexKey: index is the only key
+							key={i}
+							className={cn(
+								"absolute text-foreground/10 text-right pb-4 w-full text-[0.75rem] font-mono",
+								i % 4 === 0 && "text-foreground/50 text-sm",
+							)}
+							style={{
+								top: `${i * BLOCK_HEIGHT}rem`,
+							}}
+						>
+							{Temporal.PlainTime.from({
+								hour: START_HOUR,
+								minute: 0,
+							})
+								.add({
+									minutes: 15 * i,
+								})
+								.toLocaleString("en-US", {
+									hour: "2-digit",
+									minute: "2-digit",
+									hour12: true,
+								})}
+						</div>
+					))}
+				</div>
+			</div>
+			<div className="absolute left-0 mt-10 w-full">
+				<div className="relative w-full">
+					{Array.from({ length: blocks + 1 }).map((_, i) => (
+						<div
+							// biome-ignore lint/suspicious/noArrayIndexKey: index is the only key
+							key={i}
+							className={cn(
+								"absolute bg-foreground/5 h-px w-full",
+								i % 4 === 0 && "bg-foreground/20",
+							)}
+							style={{
+								top: `${i * BLOCK_HEIGHT}rem`,
+							}}
+						/>
+					))}
+				</div>
+			</div>
+			{daysOfWeek.map((dow) => (
+				<div key={dow} className="flex flex-col h-full w-[30ch] mx-1">
+					<h2 className="text-lg font-black h-10 sticky top-0">{dow}</h2>
+					<div className="relative">
+						{items
+							.filter((i) => i.dayOfWeek === dow)
+							.sort((a, b) =>
+								Temporal.PlainTime.compare(a.time.start, b.time.start),
+							)
+							.map((d) => {
+								return (
+									<div
+										key={d.eventName}
+										className="absolute bg-background rounded-md shadow px-4 py-2 pl-6 w-full flex flex-col"
+										style={{
+											top: `${((d.time.start.hour * 60 + d.time.start.minute - START_HOUR * 60) / 15) * BLOCK_HEIGHT}rem`,
+											height: `${((d.time.end.hour * 60 + d.time.end.minute - (d.time.start.hour * 60 + d.time.start.minute)) / 15) * BLOCK_HEIGHT}rem`,
+										}}
+									>
+										<div
+											className="w-1 absolute inset-2 rounded-md"
+											style={{
+												background: stringToColor(d.eventName),
+											}}
+										/>
+										<h3 className="font-black truncate">{d.eventName}</h3>
+										<p className="text-xs text-muted-foreground">
+											{d.description}
+										</p>
+										<div className="flex flex-col items-start justify-between mt-auto gap-1">
+											<span className="text-xs text-muted-foreground flex flex-col items-start">
+												{d.dateRanges.map((r) => {
+													const startDate = new Date(
+														r.start.year ?? 0,
+														(r.start.month ?? 0) - 1,
+														r.start.day,
+													).toLocaleDateString("en-US", {
+														day: "numeric",
+														month: "short",
+													});
+													const endDate = new Date(
+														r.end.year ?? 0,
+														(r.end.month ?? 0) - 1,
+														r.end.day,
+													).toLocaleDateString("en-US", {
+														day: "numeric",
+														month: "short",
+													});
+
+													return (
+														<span key={JSON.stringify(r.start)}>
+															{startDate !== endDate
+																? `${startDate} – ${endDate}`
+																: startDate}
+														</span>
+													);
+												})}
+											</span>
+											<span className="text-xs font-black text-foreground">
+												{d.time.start.toLocaleString("en-US", {
+													hour: "2-digit",
+													minute: "2-digit",
+													hour12: true,
+												})}{" "}
+												–{" "}
+												{d.time.end.toLocaleString("en-US", {
+													hour: "2-digit",
+													minute: "2-digit",
+													hour12: true,
+												})}{" "}
+											</span>
+										</div>
+									</div>
+								);
+							})}
+					</div>
+				</div>
+			))}
+		</div>
 	);
 }

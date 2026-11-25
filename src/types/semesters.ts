@@ -13,14 +13,14 @@ export interface Range<T> {
 }
 
 export interface Date {
-	month: number; // u8
-	day: number; // u8
-	year: number; // u16
+	month: number;
+	day: number;
+	year: number;
 }
 
 export interface Time {
-	hour: number; // u8
-	minute: number; // u8
+	hour: number;
+	minute: number;
 }
 
 export type DaysOfWeek =
@@ -31,6 +31,16 @@ export type DaysOfWeek =
 	| "Friday"
 	| "Saturday"
 	| "Sunday";
+
+export const daysOfWeek = [
+	"Monday",
+	"Tuesday",
+	"Wednesday",
+	"Thursday",
+	"Friday",
+	"Saturday",
+	"Sunday",
+];
 
 export type SectionType =
 	| "Lecture"
@@ -58,15 +68,15 @@ export type MeetingMethod =
 	| "NotAvailable";
 
 export interface CreditHours {
-	min: number; // f32
-	max: number; // f32
+	min: number;
+	max: number;
 }
 
 export interface Course {
 	course_id: string;
 	course_name: string;
 	credit_hours: CreditHours;
-	section_types: SectionType[]; // Rust BTreeSet serializes as an array
+	section_types: SectionType[];
 	sections: Section[];
 	additional_information: string[];
 }
@@ -74,11 +84,12 @@ export interface Course {
 export interface Section {
 	department: string;
 	section: string;
-	class_number: number; // u16
+	class_number: number;
 	section_type: SectionType;
 	meeting_details: MeetingTimes[];
 	instructors: string[];
 	enrollment: Enrollment;
+	additional_information: string[];
 	special_considerations: string;
 }
 
@@ -92,9 +103,9 @@ export interface MeetingTimes {
 }
 
 export interface Enrollment {
-	enrolled: number; // u16
-	capacity: number; // u16
-	waitlisted: number; // u16
+	enrolled: number;
+	capacity: number;
+	waitlisted: number;
 }
 
 export type CourseState = [string, Course[]];

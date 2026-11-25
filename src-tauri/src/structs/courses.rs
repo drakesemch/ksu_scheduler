@@ -51,14 +51,19 @@ impl FromStr for Time {
   type Err = String;
 
   fn from_str(s: &str) -> Result<Self, Self::Err> {
+    let minute = get_regex_match(&MINUTE_REGEX, s, 0).parse().unwrap();
+    let mut hour = get_regex_match(&HOUR_REGEX, s, 0).parse::<u8>().unwrap();
+    let afternoon = s.to_lowercase().contains("pm");
+    if hour == 12 {
+      if !afternoon {
+        hour = 0;
+      }
+    } else if afternoon {
+      hour += 12;
+    }
     Ok(Self {
-      hour: get_regex_match(&HOUR_REGEX, s, 0).parse::<u8>().unwrap()
-        + if s.to_lowercase().contains("pm") {
-          12
-        } else {
-          0
-        },
-      minute: get_regex_match(&MINUTE_REGEX, s, 0).parse().unwrap(),
+      hour: hour,
+      minute: minute,
     })
   }
 }
@@ -156,7 +161,7 @@ pub struct Course {
   credit_hours: CreditHours,
   section_types: BTreeSet<SectionType>,
   sections: Vec<Section>,
-  additional_information: Vec<String>,
+  additional_information: BTreeSet<String>,
 }
 
 impl Course {
@@ -170,7 +175,7 @@ impl Course {
       },
       section_types: BTreeSet::new(),
       sections: Vec::new(),
-      additional_information: Vec::new(),
+      additional_information: BTreeSet::new(),
     }
   }
 }
@@ -184,6 +189,7 @@ pub struct Section {
   meeting_details: Vec<MeetingTimes>,
   instructors: Vec<String>,
   enrollment: Enrollment,
+  additional_information: BTreeSet<String>,
   special_considerations: String,
 }
 
@@ -458,7 +464,7 @@ impl CourseCatalog {
     };
 
     course.section_types.insert(section_type.clone());
-    course.sections.push(Section {
+    let mut section = Section {
       department: department.to_string(),
       section: section_code.to_string(),
       class_number: course_number,
@@ -471,15 +477,16 @@ impl CourseCatalog {
         waitlisted: waitlisted,
       },
       special_considerations: special_considerations.to_string(),
-    });
+      additional_information: BTreeSet::new(),
+    };
 
     for line in additional_information {
       let line_to_add = line.to_string();
-      if !course.additional_information.contains(&line_to_add) {
-        course.additional_information.push(line_to_add);
-      }
+      course.additional_information.insert(line_to_add.clone());
+      section.additional_information.insert(line_to_add);
     }
 
+    course.sections.push(section);
     self.courses.clear_poison();
 
     let mut courses = self.courses.write().unwrap();
