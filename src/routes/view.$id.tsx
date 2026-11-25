@@ -906,7 +906,7 @@ function CourseSearch() {
 			<DialogContent
 				className="p-2 w-[80ch]! max-w-[calc(100vw-2rem)]! gap-2 rounded-xl z-20"
 				overlayClassName={cn(
-					"z-10",
+					"z-20",
 					dialogOpen === wasDialogOpen && "duration-0!",
 					sectionPreviewOpen && "opacity-0",
 				)}
@@ -1480,7 +1480,7 @@ function SectionPreview() {
 			<DialogContent
 				className="p-2 w-[84ch]! max-w-[calc(100vw-2rem)]! gap-2 rounded-xl"
 				overlayClassName={cn(
-					"z-10",
+					"z-20",
 					courseSearchOpen && "duration-0!",
 					courseSearchOpen && !dialogOpen && "opacity-0!",
 				)}
@@ -1907,7 +1907,21 @@ function SectionPreview() {
 																								minute: "2-digit",
 																							})
 																							.padStart(8, "0")}`
-																					: ""}
+																					: ""}{" "}
+																				(
+																				{Temporal.PlainTime.from({
+																					hour: m.time?.end.hour,
+																					minute: m.time?.end.minute,
+																				})
+																					.since(
+																						Temporal.PlainTime.from({
+																							hour: m.time?.start.hour,
+																							minute: m.time?.start.minute,
+																						}),
+																					)
+																					.toLocaleString("en-US")
+																					.replaceAll(", ", " ")}
+																				)
 																			</li>
 																		))}
 																	</ul>
@@ -2015,24 +2029,6 @@ function SelectionPanel() {
 			>
 				<TabsList variant="underline">
 					<TabsTab
-						value="generator"
-						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
-					>
-						<Tooltip>
-							<TooltipTrigger
-								render={
-									<span className="flex items-center gap-1">
-										<Sparkles />
-										<span data-label>Generator</span>
-									</span>
-								}
-							/>
-							<TooltipContent side="bottom" sideOffset={16}>
-								Generator <Kbd>g</Kbd>
-							</TooltipContent>
-						</Tooltip>
-					</TabsTab>
-					<TabsTab
 						value="courses"
 						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
 					>
@@ -2047,6 +2043,24 @@ function SelectionPanel() {
 							/>
 							<TooltipContent side="bottom" sideOffset={16}>
 								Courses <Kbd>c</Kbd>
+							</TooltipContent>
+						</Tooltip>
+					</TabsTab>
+					<TabsTab
+						value="generator"
+						className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
+					>
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<span className="flex items-center gap-1">
+										<Sparkles />
+										<span data-label>Generator</span>
+									</span>
+								}
+							/>
+							<TooltipContent side="bottom" sideOffset={16}>
+								Generator <Kbd>g</Kbd>
 							</TooltipContent>
 						</Tooltip>
 					</TabsTab>
@@ -2144,8 +2158,8 @@ function SelectionPanel() {
 					);
 				})()}
 				<div className="flex gap-1 items-center">
-					{selection === "generator" && <SectionGenerator />}
 					{selection === "courses" && <CourseSearch />}
+					{selection === "generator" && <SectionGenerator />}
 					<SectionPreview />
 				</div>
 			</div>
@@ -2205,6 +2219,7 @@ function PreviewPanel() {
 										dateRanges:
 											sectionDetails?.meeting_details.reduce(
 												(p, mm) => [
+													// biome-ignore lint/performance/noAccumulatingSpread: probably a bad way to implement, but for small datasets, should be negligable?
 													...p,
 													...mm.days
 														.filter(
@@ -2227,7 +2242,7 @@ function PreviewPanel() {
 											) ?? [],
 										dayOfWeek: d,
 										eventName: `${course?.course_id}: ${courseDetails?.course_name}`,
-										description: `${sectionDetails.section_type} — Section: ${section}`,
+										description: `Section: ${section} — ${sectionDetails.section_type}`,
 										time: {
 											start: Temporal.PlainTime.from(m.time?.start ?? ""),
 											end: Temporal.PlainTime.from(m.time?.end ?? ""),
@@ -2700,15 +2715,17 @@ function ListPreview({
 	return (
 		<div className="flex flex-col gap-2">
 			{daysOfWeek.map((dow) => (
-				<div key={dow} className="flex flex-col gap-2">
-					<h2 className="text-lg font-black">{dow}</h2>
+				<div key={dow} className="flex flex-col gap-2 ml-2">
+					<h2 className="text-lg font-black text-muted-foreground mt-6">
+						{dow}
+					</h2>
 					{items
 						.filter((i) => i.dayOfWeek === dow)
 						.sort((a, b) =>
 							Temporal.PlainTime.compare(a.time.start, b.time.start),
 						).length === 0 && (
 						<span className="text-xs w-full flex items-center justify-center gap-2 py-8">
-							Your day is clear!
+							Nothing planned!
 						</span>
 					)}
 					{items
@@ -2720,7 +2737,7 @@ function ListPreview({
 							return (
 								<div
 									key={d.eventName}
-									className="bg-background rounded-md shadow px-4 py-2 pl-6 relative @container/card h-30 flex flex-col"
+									className="bg-background rounded-md shadow px-4 py-2 pl-6 relative @container/card h-30 flex flex-col ml-2"
 									style={{
 										height: `${((d.time.end.hour * 60 + d.time.end.minute - (d.time.start.hour * 60 + d.time.start.minute)) / 15) * BLOCK_HEIGHT}rem`,
 									}}
@@ -2731,7 +2748,9 @@ function ListPreview({
 											background: stringToColor(d.eventName),
 										}}
 									/>
-									<h3 className="font-black truncate">{d.eventName}</h3>
+									<h3 className="font-black truncate text-foreground">
+										{d.eventName}
+									</h3>
 									<p className="text-xs text-muted-foreground">
 										{d.description}
 									</p>
@@ -2778,13 +2797,19 @@ function ListPreview({
 												hour: "2-digit",
 												minute: "2-digit",
 												hour12: true,
-											})}{" "}
-											–{" "}
+											})}
+											{" – "}
 											{d.time.end.toLocaleString("en-US", {
 												hour: "2-digit",
 												minute: "2-digit",
 												hour12: true,
 											})}{" "}
+											(
+											{d.time.end
+												.since(d.time.start)
+												.toLocaleString("en-US")
+												.replaceAll(", ", " ")}
+											)
 										</span>
 									</div>
 								</div>
@@ -2834,16 +2859,21 @@ function WeekPreview({
 	// 7am - 9pm ==> 14h (56blks)
 
 	return (
-		<div className="relative flex @container/view w-[calc((30ch+0.5rem)*7)]">
-			<div className="sticky left-0 mt-10 w-[12ch] pr-4">
-				<div className="relative w-full bg-background">
+		<div className="relative flex @container/view w-[calc((40ch+0.5rem)*7)]">
+			<div
+				className="sticky left-4 mt-12 w-[12ch] bg-background z-20 rounded-md shadow py-2 mr-4 ml-4"
+				style={{
+					height: `${((END_HOUR - START_HOUR) * 4 + 1.25) * BLOCK_HEIGHT}rem`,
+				}}
+			>
+				<div className="relative w-full">
 					{Array.from({ length: blocks + 1 }).map((_, i) => (
 						<div
 							// biome-ignore lint/suspicious/noArrayIndexKey: index is the only key
 							key={i}
 							className={cn(
-								"absolute text-foreground/10 text-right pb-4 w-full text-[0.75rem] font-mono",
-								i % 4 === 0 && "text-foreground/50 text-sm",
+								"absolute text-foreground/10 text-right pb-4 w-[calc(100%-1rem)] text-[0.6rem] font-mono mx-2 px-1 pt-1 flex justify-end",
+								i % 4 === 0 && "text-foreground/50 text-xs border-t",
 							)}
 							style={{
 								top: `${i * BLOCK_HEIGHT}rem`,
@@ -2865,7 +2895,12 @@ function WeekPreview({
 					))}
 				</div>
 			</div>
-			<div className="absolute left-0 mt-10 w-full">
+			<div
+				className="absolute left-0 mt-14 w-full"
+				style={{
+					height: `${((END_HOUR - START_HOUR) * 4 + 1.5) * BLOCK_HEIGHT}rem`,
+				}}
+			>
 				<div className="relative w-full">
 					{Array.from({ length: blocks + 1 }).map((_, i) => (
 						<div
@@ -2882,10 +2917,24 @@ function WeekPreview({
 					))}
 				</div>
 			</div>
-			{daysOfWeek.map((dow) => (
-				<div key={dow} className="flex flex-col h-full w-[30ch] mx-1">
-					<h2 className="text-lg font-black h-10 sticky top-0">{dow}</h2>
-					<div className="relative">
+			{daysOfWeek.map((dow, di, arr) => (
+				<div
+					key={dow}
+					className="flex flex-col h-full w-[40ch]"
+					style={{
+						height: `${((END_HOUR - START_HOUR) * 4 + 1.5) * BLOCK_HEIGHT}rem`,
+					}}
+				>
+					<h2
+						className={cn(
+							"text-lg font-black h-10 sticky top-2 text-muted-foreground bg-background mb-2 flex justify-start items-center px-2 py-1 z-10 shadow",
+							di === 0 && "rounded-l-md pl-[10ch] ml-[-10ch]",
+							di === arr.length - 1 && "rounded-r-md mr-2",
+						)}
+					>
+						{dow}
+					</h2>
+					<div className="relative px-2 w-[calc(100%-0.75rem)] mt-2">
 						{items
 							.filter((i) => i.dayOfWeek === dow)
 							.sort((a, b) =>
@@ -2897,8 +2946,8 @@ function WeekPreview({
 										key={d.eventName}
 										className="absolute bg-background rounded-md shadow px-4 py-2 pl-6 w-full flex flex-col"
 										style={{
-											top: `${((d.time.start.hour * 60 + d.time.start.minute - START_HOUR * 60) / 15) * BLOCK_HEIGHT}rem`,
-											height: `${((d.time.end.hour * 60 + d.time.end.minute - (d.time.start.hour * 60 + d.time.start.minute)) / 15) * BLOCK_HEIGHT}rem`,
+											top: `${((d.time.start.hour * 60 + d.time.start.minute - START_HOUR * 60) / 15) * BLOCK_HEIGHT - 0.2}rem`,
+											height: `${((d.time.end.hour * 60 + d.time.end.minute - (d.time.start.hour * 60 + d.time.start.minute)) / 15) * BLOCK_HEIGHT + 0.4}rem`,
 										}}
 									>
 										<div
@@ -2907,7 +2956,9 @@ function WeekPreview({
 												background: stringToColor(d.eventName),
 											}}
 										/>
-										<h3 className="font-black truncate">{d.eventName}</h3>
+										<h3 className="font-black truncate text-foreground">
+											{d.eventName}
+										</h3>
 										<p className="text-xs text-muted-foreground">
 											{d.description}
 										</p>
@@ -2945,13 +2996,19 @@ function WeekPreview({
 													hour: "2-digit",
 													minute: "2-digit",
 													hour12: true,
-												})}{" "}
-												–{" "}
+												})}
+												{" – "}
 												{d.time.end.toLocaleString("en-US", {
 													hour: "2-digit",
 													minute: "2-digit",
 													hour12: true,
 												})}{" "}
+												(
+												{d.time.end
+													.since(d.time.start)
+													.toLocaleString("en-US")
+													.replaceAll(", ", " ")}
+												)
 											</span>
 										</div>
 									</div>

@@ -486,13 +486,26 @@ fn register_window_lifecycle(window: &WebviewWindow) {
         .any(|other| other.label() != window_handle.label() && other.is_visible().unwrap_or(false));
 
       if has_visible_sibling {
-        if window_handle.label() == "downloads" {
+        if window_handle.label() == "downloads" || window_handle.label() == "dashboard" {
           api.prevent_close();
           let _ = window_handle.hide();
+        } else {
+          let window = app.get_webview_window("dashboard").unwrap();
+          window.show().unwrap();
+          window.center().unwrap();
         }
       } else {
-        shutdown_browser();
-        app.exit(0);
+        if window_handle.label() == "loading"
+          || window_handle.label() == "downloads"
+          || window_handle.label() == "dashboard"
+        {
+          shutdown_browser();
+          app.exit(0);
+        } else {
+          let window = app.get_webview_window("dashboard").unwrap();
+          window.show().unwrap();
+          window.center().unwrap();
+        }
       }
     }
   });
