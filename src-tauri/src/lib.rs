@@ -493,6 +493,7 @@ fn register_window_lifecycle(window: &WebviewWindow) {
           let window = app.get_webview_window("dashboard").unwrap();
           window.show().unwrap();
           window.center().unwrap();
+          window.set_focus().unwrap();
         }
       } else {
         if window_handle.label() == "loading"
@@ -505,6 +506,7 @@ fn register_window_lifecycle(window: &WebviewWindow) {
           let window = app.get_webview_window("dashboard").unwrap();
           window.show().unwrap();
           window.center().unwrap();
+          window.set_focus().unwrap();
         }
       }
     }
@@ -665,6 +667,7 @@ async fn background_tasks(app: AppHandle) {
   let windows = app.webview_windows();
   let dashboard_window = windows.get("dashboard").unwrap();
   dashboard_window.show().unwrap();
+  dashboard_window.set_focus().unwrap();
   sleep(Duration::from_millis(10 * FPS)).await;
   app
     .emit(

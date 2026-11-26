@@ -8,6 +8,7 @@ import { cn } from "cn";
 import {
 	AlertCircle,
 	Asterisk,
+	BatteryWarning,
 	BookBookmark,
 	BookHeart,
 	Building,
@@ -16,6 +17,7 @@ import {
 	Check,
 	CircleCheck,
 	Clock,
+	ClockAlert,
 	Coins,
 	CornerDownLeft,
 	Dot,
@@ -76,6 +78,14 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+	Empty,
+	EmptyContent,
+	EmptyDescription,
+	EmptyHeader,
+	EmptyMedia,
+	EmptyTitle,
+} from "@/components/ui/empty";
 import {
 	HoverCard,
 	HoverCardContent,
@@ -1150,9 +1160,9 @@ function CourseSearch() {
 											})
 										}
 										className={cn(
-											"group/btn pr-4 px-2 py-2 rounded-md flex items-center gap-2 hover:bg-foreground/5",
+											"group/btn pr-4 px-2 py-2 rounded-md flex items-center gap-2 hover:bg-foreground/5 dark:text-muted-foreground",
 											i === selection &&
-												"text-primary bg-primary/20 hover:bg-primary/30",
+												"text-primary dark:text-foreground bg-primary/20 hover:bg-primary/30",
 											animate && "transition-all",
 										)}
 									>
@@ -1376,6 +1386,28 @@ function SectionPreview() {
 	const searchBoxRef = useRef<HTMLInputElement>(null);
 	const buttonRefs = useRef<HTMLButtonElement[]>([]);
 
+	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
+	const selectedCourses = useSelector(store, (s) => s.projectData.courses);
+
+	// Other State
+	const { result: selectedSections } = useAsync(async () => {
+		return (
+			await Promise.all(
+				selectedCourses.flatMap(
+					async (course) =>
+						(
+							await invoke<Course | null>("course_details", {
+								semesterId: semesterId,
+								courseId: course.course_id,
+							})
+						)?.sections?.filter((s) =>
+							course.sections.some((ss) => ss === s.section),
+						) ?? [],
+				),
+			)
+		).flat();
+	}, [semesterId, selectedCourses]);
+
 	const sections = useMemo(
 		() =>
 			course?.sections.sort((a, b) => {
@@ -1391,6 +1423,77 @@ function SectionPreview() {
 			selectedCourse?.sections.includes(sections?.[selection]?.section ?? ""),
 		[sections, selectedCourse, selection],
 	);
+
+	const doesSectionConflict = useMemo(() => {
+		return sections?.map((s) => {
+			return s.meeting_details.map((meeting) => {
+				if (!meeting.date || !meeting.time) return false;
+				if (!selectedSections) return false;
+
+				const meetingStartDate = Temporal.PlainDate.from({
+					year: meeting.date?.start.year ?? 1970,
+					month: meeting.date?.start.month ?? 1,
+					day: meeting.date?.start.day ?? 0,
+				});
+				const meetingEndDate = Temporal.PlainDate.from({
+					year: meeting.date?.end.year ?? 1970,
+					month: meeting.date?.end.month ?? 1,
+					day: meeting.date?.end.day ?? 0,
+				});
+				const meetingStartTime = Temporal.PlainTime.from({
+					hour: meeting.time?.start.hour ?? 0,
+					minute: meeting.time?.start.minute ?? 0,
+				});
+				const meetingEndTime = Temporal.PlainTime.from({
+					hour: meeting.time?.start.hour ?? 0,
+					minute: meeting.time?.start.minute ?? 0,
+				});
+
+				for (const section of selectedSections
+					.filter((ss) => ss.class_number !== s.class_number)
+					.flatMap((s) => s.meeting_details)) {
+					if (!section.date || !section.time) continue;
+					const sectionStartDate = Temporal.PlainDate.from({
+						year: section.date?.start.year ?? 1970,
+						month: section.date?.start.month ?? 1,
+						day: section.date?.start.day ?? 0,
+					});
+					const sectionEndDate = Temporal.PlainDate.from({
+						year: section.date?.end.year ?? 1970,
+						month: section.date?.end.month ?? 1,
+						day: section.date?.end.day ?? 0,
+					});
+
+					const sectionStartTime = Temporal.PlainTime.from({
+						hour: section.time?.start.hour ?? 0,
+						minute: section.time?.start.minute ?? 0,
+					});
+					const sectionEndTime = Temporal.PlainTime.from({
+						hour: section.time?.start.hour ?? 0,
+						minute: section.time?.start.minute ?? 0,
+					});
+
+					if (
+						Temporal.PlainDate.compare(meetingEndDate, sectionStartDate) ===
+							-1 ||
+						Temporal.PlainDate.compare(sectionEndDate, meetingStartDate) === -1
+					)
+						continue;
+					if (meeting.days.every((d) => !section.days.includes(d))) continue;
+
+					if (
+						Temporal.PlainTime.compare(meetingEndTime, sectionStartTime) ===
+							-1 ||
+						Temporal.PlainTime.compare(sectionEndTime, meetingStartTime) === -1
+					)
+						continue;
+
+					return true;
+				}
+				return false;
+			});
+		});
+	}, [selectedSections, sections]);
 
 	const select = useCallback(
 		(section: string) => {
@@ -1639,6 +1742,9 @@ function SectionPreview() {
 
 															const hasWarning =
 																s.enrollment.enrolled >= s.enrollment.capacity;
+															const hasConflict = doesSectionConflict?.[
+																buttonIndex
+															].some((v) => v);
 															const isInCourseSelection =
 																selectedCourse?.sections.includes(s.section);
 
@@ -1660,12 +1766,13 @@ function SectionPreview() {
 																		})
 																	}
 																	className={cn(
-																		"group/btn w-full px-2 pr-3 py-2 rounded-md flex items-center gap-2 hover:bg-foreground/5",
+																		"group/btn w-full px-2 pr-3 py-2 rounded-md flex items-center gap-2 hover:bg-foreground/5 dark:text-muted-foreground",
 																		buttonIndex === selection &&
-																			"text-primary bg-primary/20 hover:bg-primary/30",
+																			"text-primary dark:text-foreground bg-primary/20 hover:bg-primary/30",
 																		animate && "transition-all",
-																		hasWarning && "text-amber-500!",
-																		hasWarning &&
+																		(hasWarning || hasConflict) &&
+																			"text-amber-500!",
+																		(hasWarning || hasConflict) &&
 																			buttonIndex === selection &&
 																			"bg-amber-500/20 hover:bg-amber-500/30",
 																	)}
@@ -1675,7 +1782,7 @@ function SectionPreview() {
 																			"rounded-full w-1 shrink-0 bg-black opacity-0 group-hover/btn:h-2 group-hover/btn:opacity-20",
 																			buttonIndex === selection &&
 																				"bg-primary h-3 opacity-90 group-hover/btn:h-4 group-hover/btn:opacity-100",
-																			hasWarning &&
+																			(hasWarning || hasConflict) &&
 																				buttonIndex === selection &&
 																				"bg-amber-500",
 																			animate && "transition-all",
@@ -1686,8 +1793,11 @@ function SectionPreview() {
 																	</span>
 																	<div className="ml-auto" />
 																	{hasWarning && !isInCourseSelection && (
-																		<AlertCircle />
+																		<BatteryWarning />
 																	)}
+																	{hasConflict &&
+																		!hasWarning &&
+																		!isInCourseSelection && <ClockAlert />}
 																	{isInCourseSelection && <Check />}
 																</button>
 															);
@@ -1825,7 +1935,7 @@ function SectionPreview() {
 														Meeting Details:
 													</div>
 													<ul className="list-disc ml-4 font-mono">
-														{section?.meeting_details.map((m) => {
+														{section?.meeting_details.map((m, i) => {
 															const startDate = new Date(
 																m.date?.start.year ?? 0,
 																(m.date?.start.month ?? 0) - 1,
@@ -1842,8 +1952,15 @@ function SectionPreview() {
 																day: "numeric",
 																month: "short",
 															});
+
+															const isConflict =
+																doesSectionConflict?.[selection][i];
+
 															return (
-																<li key={JSON.stringify(m)}>
+																<li
+																	key={JSON.stringify(m)}
+																	className={cn(isConflict && "text-amber-500")}
+																>
 																	<span>
 																		{startDate !== endDate
 																			? `${startDate} – ${endDate}`
@@ -2116,7 +2233,7 @@ function SelectionPanel() {
 				</TabsPanel>
 				<TabsPanel animated value="generator" className="p-2">
 					<h2 className="text-xl flex items-center gap-1 text-foreground font-bold mt-2">
-						<ListClock /> Generator
+						<Sparkles /> Generator
 					</h2>
 					<p className="text-xs text-muted-foreground">
 						Select desired course in order of importance. Then click "generate"
@@ -2323,7 +2440,7 @@ function PreviewPanel() {
 				</TabsPanel>
 				<TabsPanel animated value="week" className="p-0">
 					<ScrollArea className="h-[calc(100vh-8.25rem+1px)]">
-						<div className="flex flex-col gap-1 w-[calc((30ch+0.5rem)*7)]">
+						<div className="flex flex-col gap-1 w-[calc((40ch+0.5rem)*7)]">
 							<div className="flex flex-col gap-1 p-2 sticky left-0 w-max">
 								<h2 className="text-xl flex items-center gap-1 text-foreground font-bold mt-2">
 									<CalendarClock /> Week View
@@ -2371,6 +2488,34 @@ function CourseList() {
 			}}
 			className="mt-4 grid grid-cols-1 @2xl/content:grid-cols-2 @5xl/content:grid-cols-3 @8xl/content:grid-cols-4 gap-2"
 		>
+			{courses.length === 0 && (
+				<Empty className="h-[calc(100vh-14.5rem)]">
+					<EmptyHeader>
+						<EmptyMedia variant="icon">
+							<BookBookmark />
+						</EmptyMedia>
+						<EmptyTitle>Empty Course List</EmptyTitle>
+						<EmptyDescription>
+							Start by adding a course to populate courses and sections!
+						</EmptyDescription>
+					</EmptyHeader>
+					<EmptyContent>
+						<Button
+							onClick={() =>
+								updateStore({
+									appState: {
+										courseSearch: {
+											open: true,
+										},
+									},
+								})
+							}
+						>
+							<Plus /> Add Course
+						</Button>
+					</EmptyContent>
+				</Empty>
+			)}
 			{courses.map((c) => (
 				<CourseItem key={c.course_id} course={c} />
 			))}
@@ -2724,7 +2869,7 @@ function ListPreview({
 						.sort((a, b) =>
 							Temporal.PlainTime.compare(a.time.start, b.time.start),
 						).length === 0 && (
-						<span className="text-xs w-full flex items-center justify-center gap-2 py-8">
+						<span className="text-xs flex items-center justify-center gap-2 py-8 border border-dashed rounded-md ml-2">
 							Nothing planned!
 						</span>
 					)}
