@@ -18,8 +18,9 @@ function ScrollArea({
 			>
 				{children}
 			</ScrollAreaPrimitive.Viewport>
-			<ScrollBar />
+			<ScrollBar orientation="horizontal" />
 			<ScrollAreaPrimitive.Corner />
+			<ScrollBar orientation="vertical" />
 		</ScrollAreaPrimitive.Root>
 	);
 }
@@ -42,7 +43,7 @@ function ScrollBar({
 		>
 			<ScrollAreaPrimitive.Thumb
 				data-slot="scroll-area-thumb"
-				className="relative flex-1 rounded-full bg-foreground/50 m-0.5 group-hover/trigger:m-px! group-hover/trigger:bg-foreground/30"
+				className="relative flex-1 rounded-full bg-foreground/50 m-0.5 group-hover/trigger:m-px! group-hover/trigger:bg-foreground/30 z-9"
 			/>
 		</ScrollAreaPrimitive.Scrollbar>
 	);

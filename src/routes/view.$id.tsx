@@ -8,6 +8,7 @@ import { cn } from "cn";
 import {
 	AlertCircle,
 	Asterisk,
+	Ban,
 	BatteryWarning,
 	BookBookmark,
 	BookHeart,
@@ -15,6 +16,8 @@ import {
 	Calculator,
 	CalendarClock,
 	Check,
+	ChevronLeft,
+	ChevronRight,
 	CircleCheck,
 	Clock,
 	ClockAlert,
@@ -28,7 +31,6 @@ import {
 	Group,
 	Info,
 	List,
-	ListClock,
 	ListTree,
 	Minus,
 	NotebookText,
@@ -496,6 +498,7 @@ function HomeComponent() {
 					</ResizablePanelGroup>
 				</ResizablePanel>
 			</ResizablePanelGroup>
+			<Generator />
 		</main>
 	);
 }
@@ -2276,7 +2279,23 @@ function SelectionPanel() {
 				})()}
 				<div className="flex gap-1 items-center">
 					{selection === "courses" && <CourseSearch />}
-					{selection === "generator" && <SectionGenerator />}
+					{selection === "generator" && (
+						<Button
+							size="sm"
+							variant="secondary"
+							onClick={() =>
+								updateStore({
+									appState: {
+										generator: {
+											open: true,
+										},
+									},
+								})
+							}
+						>
+							Generate <Sparkles />
+						</Button>
+					)}
 					<SectionPreview />
 				</div>
 			</div>
@@ -2816,14 +2835,6 @@ function CourseItem({ course }: { course: CourseData }) {
 	);
 }
 
-function SectionGenerator() {
-	return (
-		<Button size="sm" variant="secondary">
-			Generate <Sparkles />
-		</Button>
-	);
-}
-
 function ListPreview({
 	items,
 }: {
@@ -2858,12 +2869,10 @@ function ListPreview({
 	const BLOCK_HEIGHT = 2; /* 2rem (~8px) for 15m blocks */
 
 	return (
-		<div className="flex flex-col gap-2">
+		<div className="flex flex-col gap-2 max-w-[80ch] mx-auto w-full">
 			{daysOfWeek.map((dow) => (
 				<div key={dow} className="flex flex-col gap-2 ml-2">
-					<h2 className="text-lg font-black text-muted-foreground mt-6">
-						{dow}
-					</h2>
+					<h2 className="text-xl font-black text-foreground mt-10">{dow}</h2>
 					{items
 						.filter((i) => i.dayOfWeek === dow)
 						.sort((a, b) =>
@@ -2878,86 +2887,96 @@ function ListPreview({
 						.sort((a, b) =>
 							Temporal.PlainTime.compare(a.time.start, b.time.start),
 						)
-						.map((d) => {
+						.map((d, i, a) => {
 							return (
-								<div
-									key={d.eventName}
-									className="bg-background rounded-md shadow px-4 py-2 pl-6 relative @container/card h-30 flex flex-col ml-2"
-									style={{
-										height: `${((d.time.end.hour * 60 + d.time.end.minute - (d.time.start.hour * 60 + d.time.start.minute)) / 15) * BLOCK_HEIGHT}rem`,
-									}}
-								>
-									<div
-										className="w-1 absolute inset-2 rounded-md"
-										style={{
-											background: stringToColor(d.eventName),
-										}}
-									/>
-									<h3 className="font-black truncate text-foreground">
-										{d.eventName}
-									</h3>
-									<p className="text-xs text-muted-foreground">
-										{d.description}
-									</p>
-									<div className="flex flex-col gap-1 items-start justify-between mt-auto">
-										<span className="@sm/card:flex text-xs text-muted-foreground hidden items-center gap-0.5">
-											{d.dateRanges.map((r, i) => {
-												const startDate = new Date(
-													r.start.year ?? 0,
-													(r.start.month ?? 0) - 1,
-													r.start.day,
-												).toLocaleDateString("en-US", {
-													day: "numeric",
-													month: "short",
-												});
-												const endDate = new Date(
-													r.end.year ?? 0,
-													(r.end.month ?? 0) - 1,
-													r.end.day,
-												).toLocaleDateString("en-US", {
-													day: "numeric",
-													month: "short",
-												});
-
-												return (
-													<>
-														{i !== 0 && <Dot />}
-														{startDate !== endDate
-															? `${startDate} – ${endDate}`
-															: new Date(
-																	r.start.year ?? 0,
-																	(r.start.month ?? 0) - 1,
-																	r.start.day,
-																).toLocaleDateString("en-US", {
-																	day: "numeric",
-																	month: "short",
-																	weekday: "short",
-																})}{" "}
-													</>
-												);
-											})}
-										</span>
-										<span className="text-xs font-black text-foreground">
-											{d.time.start.toLocaleString("en-US", {
-												hour: "2-digit",
-												minute: "2-digit",
-												hour12: true,
-											})}
-											{" – "}
-											{d.time.end.toLocaleString("en-US", {
-												hour: "2-digit",
-												minute: "2-digit",
-												hour12: true,
-											})}{" "}
-											(
-											{d.time.end
-												.since(d.time.start)
+								<>
+									{i !== 0 && (
+										<div className="text-[0.6rem] text-muted-foreground w-full text-center">
+											{d.time.start
+												.since(a[i - 1].time.end)
 												.toLocaleString("en-US")
 												.replaceAll(", ", " ")}
-											)
-										</span>
+										</div>
+									)}
+									<div
+										key={d.eventName}
+										className="bg-background rounded-md shadow px-4 py-2 pl-6 relative @container/card h-30 flex flex-col ml-4"
+										style={{
+											height: `${((d.time.end.hour * 60 + d.time.end.minute - (d.time.start.hour * 60 + d.time.start.minute)) / 15) * BLOCK_HEIGHT}rem`,
+										}}
+									>
+										<div
+											className="w-1 absolute inset-2 rounded-md"
+											style={{
+												background: stringToColor(d.eventName),
+											}}
+										/>
+										<h3 className="font-black truncate text-foreground">
+											{d.eventName}
+										</h3>
+										<p className="text-xs text-muted-foreground">
+											{d.description}
+										</p>
+										<div className="flex flex-col gap-1 items-start justify-between mt-auto">
+											<span className="@sm/card:flex text-xs text-muted-foreground hidden items-center gap-0.5">
+												{d.dateRanges.map((r, i) => {
+													const startDate = new Date(
+														r.start.year ?? 0,
+														(r.start.month ?? 0) - 1,
+														r.start.day,
+													).toLocaleDateString("en-US", {
+														day: "numeric",
+														month: "short",
+													});
+													const endDate = new Date(
+														r.end.year ?? 0,
+														(r.end.month ?? 0) - 1,
+														r.end.day,
+													).toLocaleDateString("en-US", {
+														day: "numeric",
+														month: "short",
+													});
+
+													return (
+														<>
+															{i !== 0 && <Dot />}
+															{startDate !== endDate
+																? `${startDate} – ${endDate}`
+																: new Date(
+																		r.start.year ?? 0,
+																		(r.start.month ?? 0) - 1,
+																		r.start.day,
+																	).toLocaleDateString("en-US", {
+																		day: "numeric",
+																		month: "short",
+																		weekday: "short",
+																	})}{" "}
+														</>
+													);
+												})}
+											</span>
+											<span className="text-xs font-black text-foreground">
+												{d.time.start.toLocaleString("en-US", {
+													hour: "2-digit",
+													minute: "2-digit",
+													hour12: true,
+												})}
+												{" – "}
+												{d.time.end.toLocaleString("en-US", {
+													hour: "2-digit",
+													minute: "2-digit",
+													hour12: true,
+												})}{" "}
+												(
+												{d.time.end
+													.since(d.time.start)
+													.toLocaleString("en-US")
+													.replaceAll(", ", " ")}
+												)
+											</span>
+										</div>
 									</div>
-								</div>
+								</>
 							);
 						})}
 				</div>
@@ -3006,7 +3025,7 @@ function WeekPreview({
 	return (
 		<div className="relative flex @container/view w-[calc((40ch+0.5rem)*7)]">
 			<div
-				className="sticky left-4 mt-12 w-[12ch] bg-background z-20 rounded-md shadow py-2 mr-4 ml-4"
+				className="sticky left-4 mt-12 w-[12ch] bg-background z-8 rounded-md shadow py-2 mr-4 ml-4"
 				style={{
 					height: `${((END_HOUR - START_HOUR) * 4 + 1.25) * BLOCK_HEIGHT}rem`,
 				}}
@@ -3072,7 +3091,7 @@ function WeekPreview({
 				>
 					<h2
 						className={cn(
-							"text-lg font-black h-10 sticky top-2 text-muted-foreground bg-background mb-2 flex justify-start items-center px-2 py-1 z-10 shadow",
+							"text-lg font-black h-10 sticky top-2 text-muted-foreground bg-background mb-2 flex justify-start items-center px-2 py-1 z-7 shadow",
 							di === 0 && "rounded-l-md pl-[10ch] ml-[-10ch]",
 							di === arr.length - 1 && "rounded-r-md mr-2",
 						)}
@@ -3085,83 +3104,406 @@ function WeekPreview({
 							.sort((a, b) =>
 								Temporal.PlainTime.compare(a.time.start, b.time.start),
 							)
-							.map((d) => {
+							.map((d, i, a) => {
 								return (
-									<div
-										key={d.eventName}
-										className="absolute bg-background rounded-md shadow px-4 py-2 pl-6 w-full flex flex-col"
-										style={{
-											top: `${((d.time.start.hour * 60 + d.time.start.minute - START_HOUR * 60) / 15) * BLOCK_HEIGHT - 0.2}rem`,
-											height: `${((d.time.end.hour * 60 + d.time.end.minute - (d.time.start.hour * 60 + d.time.start.minute)) / 15) * BLOCK_HEIGHT + 0.4}rem`,
-										}}
-									>
-										<div
-											className="w-1 absolute inset-2 rounded-md"
-											style={{
-												background: stringToColor(d.eventName),
-											}}
-										/>
-										<h3 className="font-black truncate text-foreground">
-											{d.eventName}
-										</h3>
-										<p className="text-xs text-muted-foreground">
-											{d.description}
-										</p>
-										<div className="flex flex-col items-start justify-between mt-auto gap-1">
-											<span className="text-xs text-muted-foreground flex flex-col items-start">
-												{d.dateRanges.map((r) => {
-													const startDate = new Date(
-														r.start.year ?? 0,
-														(r.start.month ?? 0) - 1,
-														r.start.day,
-													).toLocaleDateString("en-US", {
-														day: "numeric",
-														month: "short",
-													});
-													const endDate = new Date(
-														r.end.year ?? 0,
-														(r.end.month ?? 0) - 1,
-														r.end.day,
-													).toLocaleDateString("en-US", {
-														day: "numeric",
-														month: "short",
-													});
-
-													return (
-														<span key={JSON.stringify(r.start)}>
-															{startDate !== endDate
-																? `${startDate} – ${endDate}`
-																: startDate}
-														</span>
-													);
-												})}
-											</span>
-											<span className="text-xs font-black text-foreground">
-												{d.time.start.toLocaleString("en-US", {
-													hour: "2-digit",
-													minute: "2-digit",
-													hour12: true,
-												})}
-												{" – "}
-												{d.time.end.toLocaleString("en-US", {
-													hour: "2-digit",
-													minute: "2-digit",
-													hour12: true,
-												})}{" "}
-												(
-												{d.time.end
-													.since(d.time.start)
+									<>
+										{i !== 0 && (
+											<div
+												className={cn(
+													"absolute flex justify-around items-center text-center w-full text-[0.6rem] flex-col py-4",
+													d.time.start
+														.since(a[i - 1].time.end)
+														.total("minutes") <= 15 && "py-0",
+												)}
+												style={{
+													top: `${((a[i - 1].time.end.hour * 60 + a[i - 1].time.end.minute - START_HOUR * 60) / 15) * BLOCK_HEIGHT - 0.2}rem`,
+													height: `${((d.time.start.hour * 60 + d.time.start.minute - (a[i - 1].time.end.hour * 60 + a[i - 1].time.end.minute)) / 15) * BLOCK_HEIGHT + 0.4}rem`,
+												}}
+											>
+												{Array.from({
+													length: Math.floor(
+														d.time.start
+															.since(a[i - 1].time.end)
+															.total("minutes") / 10,
+													),
+												}).map((_, i) => (
+													// biome-ignore lint/suspicious/noArrayIndexKey: only available key
+													<Dot key={i} className="text-foreground/20" />
+												))}
+												{d.time.start
+													.since(a[i - 1].time.end)
 													.toLocaleString("en-US")
 													.replaceAll(", ", " ")}
-												)
-											</span>
+												{Array.from({
+													length: Math.floor(
+														d.time.start
+															.since(a[i - 1].time.end)
+															.total("minutes") / 10,
+													),
+												}).map((_, i) => (
+													// biome-ignore lint/suspicious/noArrayIndexKey: only available key
+													<Dot key={i} className="text-foreground/20" />
+												))}
+											</div>
+										)}
+
+										<div
+											key={d.eventName}
+											className="absolute bg-background rounded-md shadow px-4 py-2 pl-6 w-full flex flex-col"
+											style={{
+												top: `${((d.time.start.hour * 60 + d.time.start.minute - START_HOUR * 60) / 15) * BLOCK_HEIGHT - 0.2}rem`,
+												height: `${((d.time.end.hour * 60 + d.time.end.minute - (d.time.start.hour * 60 + d.time.start.minute)) / 15) * BLOCK_HEIGHT + 0.4}rem`,
+											}}
+										>
+											<div
+												className="w-1 absolute inset-2 rounded-md"
+												style={{
+													background: stringToColor(d.eventName),
+												}}
+											/>
+											<h3 className="font-black truncate text-foreground">
+												{d.eventName}
+											</h3>
+											<p className="text-xs text-muted-foreground">
+												{d.description}
+											</p>
+											<div className="flex flex-col items-start justify-between mt-auto gap-1">
+												<span className="text-xs text-muted-foreground flex flex-col items-start">
+													{d.dateRanges.map((r) => {
+														const startDate = new Date(
+															r.start.year ?? 0,
+															(r.start.month ?? 0) - 1,
+															r.start.day,
+														).toLocaleDateString("en-US", {
+															day: "numeric",
+															month: "short",
+														});
+														const endDate = new Date(
+															r.end.year ?? 0,
+															(r.end.month ?? 0) - 1,
+															r.end.day,
+														).toLocaleDateString("en-US", {
+															day: "numeric",
+															month: "short",
+														});
+
+														return (
+															<span key={JSON.stringify(r.start)}>
+																{startDate !== endDate
+																	? `${startDate} – ${endDate}`
+																	: startDate}
+															</span>
+														);
+													})}
+												</span>
+												<span className="text-xs font-black text-foreground">
+													{d.time.start.toLocaleString("en-US", {
+														hour: "2-digit",
+														minute: "2-digit",
+														hour12: true,
+													})}
+													{" – "}
+													{d.time.end.toLocaleString("en-US", {
+														hour: "2-digit",
+														minute: "2-digit",
+														hour12: true,
+													})}{" "}
+													(
+													{d.time.end
+														.since(d.time.start)
+														.toLocaleString("en-US")
+														.replaceAll(", ", " ")}
+													)
+												</span>
+											</div>
 										</div>
-									</div>
+									</>
 								);
 							})}
 					</div>
 				</div>
 			))}
+		</div>
+	);
+}
+
+function Generator() {
+	const dialogOpen = useSelector(store, (s) => s.appState.generator.open);
+	const isGenerating = useSelector(
+		store,
+		(s) => s.appState.generator.generating,
+	);
+
+	useEffect(() => {
+		if (!dialogOpen) return;
+		// updateStore({
+		// 	appState: {
+		// 		generator: {
+		// 			generating: true,
+		// 		},
+		// 	},
+		// });
+
+		setTimeout(() => {
+			updateStore({
+				appState: {
+					generator: {
+						generating: false,
+					},
+				},
+			});
+		}, 5000);
+	}, [dialogOpen]);
+
+	return (
+		<Dialog
+			open={dialogOpen}
+			onOpenChange={(v) => {
+				if (isGenerating) return;
+				updateStore({
+					appState: {
+						generator: {
+							open: v,
+						},
+					},
+				});
+			}}
+		>
+			<DialogContent
+				className={cn(
+					!isGenerating &&
+						"inset-8 translate-0 max-w-screen! top-20 p-0 flex flex-col @container",
+					isGenerating && "w-[80ch] h-48 flex justify-end items-start flex-col",
+				)}
+			>
+				{isGenerating ? (
+					<>
+						<div className="shimmer text-muted-foreground/50 shimmer-color-foreground font-black">
+							Generating Plausible schedules...
+						</div>
+						<Button
+							variant="destructive"
+							className="absolute top-4 right-4"
+							onClick={() =>
+								updateStore({
+									appState: { generator: { open: false } },
+								})
+							}
+						>
+							Abort <Ban />
+						</Button>
+					</>
+				) : (
+					<GeneratorResults />
+				)}
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+function GeneratorResults() {
+	const previewTab = useSelector(store, (s) => s.appState.previewTabSelection);
+
+	// Project State
+	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
+	const selectedCourses = useSelector(store, (s) => s.projectData.courses);
+
+	// Other State
+	const { result: coursesDetails } = useAsync(async () => {
+		return await Promise.all(
+			selectedCourses.map(
+				async (course) =>
+					await invoke<Course | null>("course_details", {
+						semesterId: semesterId,
+						courseId: course.course_id,
+					}),
+			),
+		);
+	}, [semesterId, selectedCourses]);
+
+	const items = useMemo(
+		() =>
+			selectedCourses?.flatMap((course) => {
+				type Item = Parameters<typeof ListPreview>[number]["items"][number];
+				const courseDetails = coursesDetails?.find(
+					(c) => c?.course_id === course.course_id,
+				);
+				return course.sections.flatMap((section) => {
+					const sectionDetails = courseDetails?.sections.find(
+						(s) => s.section === section,
+					);
+
+					const repeatedTimeInformation = new Set<string>();
+
+					return (
+						sectionDetails?.meeting_details.flatMap((m) =>
+							m.days
+								.flatMap((d) => {
+									const key = `${d}${JSON.stringify(m.time)}`;
+
+									if (repeatedTimeInformation.has(key)) return undefined;
+									repeatedTimeInformation.add(key);
+
+									return {
+										dateRanges:
+											sectionDetails?.meeting_details.reduce(
+												(p, mm) => [
+													// biome-ignore lint/performance/noAccumulatingSpread: probably a bad way to implement, but for small datasets, should be negligable?
+													...p,
+													...mm.days
+														.filter(
+															(dd) =>
+																dd === d &&
+																JSON.stringify(mm.time) ===
+																	JSON.stringify(m.time),
+														)
+														.map(() => ({
+															start: Temporal.PlainDate.from(
+																mm.date?.start ?? "",
+															),
+															end: Temporal.PlainDate.from(mm.date?.end ?? ""),
+														})),
+												],
+												[] as {
+													start: Temporal.PlainDate;
+													end: Temporal.PlainDate;
+												}[],
+											) ?? [],
+										dayOfWeek: d,
+										eventName: `${course?.course_id}: ${courseDetails?.course_name}`,
+										description: `Section: ${section} — ${sectionDetails.section_type}`,
+										time: {
+											start: Temporal.PlainTime.from(m.time?.start ?? ""),
+											end: Temporal.PlainTime.from(m.time?.end ?? ""),
+										},
+									} as Item;
+								})
+								.filter((v) => v !== undefined),
+						) ?? []
+					);
+				});
+			}),
+		[coursesDetails?.find, selectedCourses?.flatMap],
+	);
+
+	return (
+		<div className="flex-1 w-full h-full max-h-full flex flex-col">
+			<div className="flex items-center justify-start border-b p-6 gap-4">
+				<h1 className="font-black">Schedule Generator</h1>
+				<div className="ml-auto" />
+				<TabsRoot
+					className="shrink-0 w-[20ch] overflow-hidden"
+					value={previewTab}
+					onValueChange={(v) =>
+						updateStore({ appState: { previewTabSelection: v } })
+					}
+				>
+					<TabsList variant="pill">
+						<TabsTab
+							value="list"
+							className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
+						>
+							<Tooltip>
+								<TooltipTrigger
+									render={
+										<span className="flex items-center gap-1">
+											<List />
+											<span data-label>List View</span>
+										</span>
+									}
+								/>
+								<TooltipContent side="bottom" sideOffset={16}>
+									List View <Kbd>l</Kbd>
+								</TooltipContent>
+							</Tooltip>
+						</TabsTab>
+						<TabsTab
+							value="week"
+							className="**:data-label:overflow-clip **:data-label:whitespace-nowrap **:data-label:transition-all **:data-label:-ml-2 **:data-label:max-w-0 @2xs/tablist:**:data-label:ml-0 @2xs/tablist:**:data-label:max-w-[10ch] data-active:**:data-label:ml-0 data-active:**:data-label:max-w-[10ch]"
+						>
+							<Tooltip>
+								<TooltipTrigger
+									render={
+										<span className="flex items-center gap-1">
+											<CalendarClock />
+											<span data-label>Week View</span>
+										</span>
+									}
+								/>
+								<TooltipContent side="bottom" sideOffset={16}>
+									Week View <Kbd>w</Kbd>
+								</TooltipContent>
+							</Tooltip>
+						</TabsTab>
+						<TabsIndicator />
+					</TabsList>
+				</TabsRoot>
+				<Button
+					variant="destructive"
+					onClick={() =>
+						updateStore({
+							appState: { generator: { open: false } },
+						})
+					}
+				>
+					Abort <Ban />
+				</Button>
+			</div>
+			<ScrollArea className="flex-1 h-[calc(100cqh-20rem)]">
+				<div className={cn("py-2", previewTab === "list" && "px-2")}>
+					{previewTab === "list" ? (
+						<ListPreview items={items} />
+					) : (
+						<WeekPreview items={items} />
+					)}
+				</div>
+			</ScrollArea>
+			<div className="flex border-t justify-start items-center p-6 gap-4">
+				<InputGroup className="w-27 h-9 ml-[-0.5px]">
+					<InputGroupButton className="-ml-px border-r-border size-9 rounded-none rounded-l-md hover:bg-border">
+						<ChevronLeft />
+					</InputGroupButton>
+					<InputGroupInput
+						type="number"
+						value={1}
+						className="input font-mono text-center text-foreground h-9"
+						onChange={(_evt) =>
+							// updateStore((s) => ({
+							// 	projectData: {
+							// 		courses: s.projectData.courses.map((c) => {
+							// 			if (c.course_id !== course.course_id) return c;
+							// 			return {
+							// 				...c,
+							// 				credit_hours: Number(evt.target.value),
+							// 			};
+							// 		}),
+							// 	},
+							// }))
+							void 0
+						}
+						min={0}
+						max={99}
+					/>
+					<InputGroupButton className="-mr-px border-l-border size-9 rounded-none rounded-r-md hover:bg-border">
+						<ChevronRight />
+					</InputGroupButton>
+				</InputGroup>
+				<span className="text-muted-foreground text-xs gap-1 flex items-center -ml-2">
+					<Slash />
+					<span className="font-mono ml-1 w-[3ch] text-right">32</span>
+					<Spinner />
+				</span>
+				<div className="ml-auto" />
+				<span className="text-muted-foreground text-xs gap-1 flex items-center">
+					<Info /> Applying will remove your saved section selections
+				</span>
+				<Button variant="secondary" className="rounded-lg">
+					Apply
+					<Kbd className="text-primary! bg-primary/10!">
+						<CornerDownLeft />
+					</Kbd>
+				</Button>
+			</div>
 		</div>
 	);
 }

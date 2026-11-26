@@ -29,6 +29,11 @@ export interface CourseData {
 	notes: string;
 }
 
+export interface Generation {
+	course_id: string;
+	sections: string[];
+}
+
 export type ProjectState = Project[];
 
 import {
