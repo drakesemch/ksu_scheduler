@@ -501,7 +501,9 @@ fn register_window_lifecycle(window: &WebviewWindow) {
           || window_handle.label() == "dashboard"
         {
           shutdown_browser();
+          println!("close");
           app.exit(0);
+          std::process::exit(0);
         } else {
           let window = app.get_webview_window("dashboard").unwrap();
           window.show().unwrap();

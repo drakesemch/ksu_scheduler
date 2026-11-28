@@ -1,7 +1,9 @@
 use std::{
-  collections::{BTreeMap, BTreeSet},
+  collections::{BTreeMap, BTreeSet, vec_deque::IntoIter},
+  fmt::Display,
+  rc::Rc,
   str::FromStr,
-  sync::{Arc, LazyLock, RwLock},
+  sync::{Arc, LazyLock, Mutex, RwLock},
 };
 
 use fancy_regex::Regex;
@@ -13,12 +15,21 @@ use serde_json::json;
 use crate::structs::queued_dict::QueuedDictionary;
 
 #[derive(Clone, Debug, Serialize)]
-pub struct Range<T> {
+pub struct Range<T: PartialOrd> {
   start: T,
   end: T,
 }
 
-#[derive(Clone, Debug, Serialize)]
+impl<T: PartialOrd> Range<T> {
+  pub fn overlaps_with(&self, other: &Self) -> bool {
+    if self.end < other.start || other.end < self.start {
+      return false;
+    }
+    return true;
+  }
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Date {
   month: u8,
   day: u8,
@@ -38,10 +49,49 @@ impl FromStr for Date {
   }
 }
 
+impl PartialOrd for Date {
+  fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+    if self.year != other.year {
+      return self.year.partial_cmp(&other.year);
+    }
+    if self.month != other.month {
+      return self.month.partial_cmp(&other.month);
+    }
+    if self.day != other.day {
+      return self.day.partial_cmp(&other.day);
+    }
+    return Some(std::cmp::Ordering::Equal);
+  }
+
+  fn lt(&self, other: &Self) -> bool {
+    self
+      .partial_cmp(other)
+      .is_some_and(std::cmp::Ordering::is_lt)
+  }
+
+  fn le(&self, other: &Self) -> bool {
+    self
+      .partial_cmp(other)
+      .is_some_and(std::cmp::Ordering::is_le)
+  }
+
+  fn gt(&self, other: &Self) -> bool {
+    self
+      .partial_cmp(other)
+      .is_some_and(std::cmp::Ordering::is_gt)
+  }
+
+  fn ge(&self, other: &Self) -> bool {
+    self
+      .partial_cmp(other)
+      .is_some_and(std::cmp::Ordering::is_ge)
+  }
+}
+
 static HOUR_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d{1,2}(?=:)").unwrap());
 static MINUTE_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?<=:)\d{1,2}(?= )").unwrap());
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Time {
   hour: u8,
   minute: u8,
@@ -65,6 +115,42 @@ impl FromStr for Time {
       hour: hour,
       minute: minute,
     })
+  }
+}
+
+impl PartialOrd for Time {
+  fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+    if self.hour != other.hour {
+      return self.hour.partial_cmp(&other.hour);
+    }
+    if self.minute != other.minute {
+      return self.minute.partial_cmp(&other.minute);
+    }
+    return Some(std::cmp::Ordering::Equal);
+  }
+
+  fn lt(&self, other: &Self) -> bool {
+    self
+      .partial_cmp(other)
+      .is_some_and(std::cmp::Ordering::is_lt)
+  }
+
+  fn le(&self, other: &Self) -> bool {
+    self
+      .partial_cmp(other)
+      .is_some_and(std::cmp::Ordering::is_le)
+  }
+
+  fn gt(&self, other: &Self) -> bool {
+    self
+      .partial_cmp(other)
+      .is_some_and(std::cmp::Ordering::is_gt)
+  }
+
+  fn ge(&self, other: &Self) -> bool {
+    self
+      .partial_cmp(other)
+      .is_some_and(std::cmp::Ordering::is_ge)
   }
 }
 
@@ -97,6 +183,13 @@ pub enum SectionType {
   InduvidualInstruction,
   Other,
   NotAvailable,
+}
+
+impl Display for SectionType {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> Result<(), std::fmt::Error> {
+    write!(f, "{:?}", self).unwrap();
+    Ok(())
+  }
 }
 
 impl FromStr for SectionType {
@@ -183,7 +276,7 @@ impl Course {
 #[derive(Clone, Debug, Serialize)]
 pub struct Section {
   department: String,
-  section: String,
+  section_id: String,
   class_number: u16,
   section_type: SectionType,
   meeting_details: Vec<MeetingTimes>,
@@ -201,6 +294,35 @@ pub struct MeetingTimes {
   by_appointment: bool,
   online: bool,
   days: BTreeSet<DaysOfWeek>,
+}
+
+impl MeetingTimes {
+  pub fn overlaps_with(&self, other: &Self) -> bool {
+    if self.days.iter().all(|v| !other.days.contains(v)) {
+      return false;
+    }
+    if self.time.is_none()
+      || other.time.is_none()
+      || !self
+        .time
+        .as_ref()
+        .unwrap()
+        .overlaps_with(&other.time.as_ref().unwrap())
+    {
+      return false;
+    }
+    if self.date.is_none()
+      || other.date.is_none()
+      || !self
+        .date
+        .as_ref()
+        .unwrap()
+        .overlaps_with(&other.date.as_ref().unwrap())
+    {
+      return false;
+    }
+    return true;
+  }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -458,15 +580,16 @@ impl CourseCatalog {
     // create Course Struct
     course.course_id = course_code.to_string();
     course.course_name = course_title.to_string();
+
     course.credit_hours = CreditHours {
-      min: min(course.credit_hours.min, credit_hour_min),
-      max: max(course.credit_hours.max, credit_hour_max),
+      min: f32::min(course.credit_hours.min, credit_hour_min),
+      max: f32::max(course.credit_hours.max, credit_hour_max),
     };
 
     course.section_types.insert(section_type.clone());
     let mut section = Section {
       department: department.to_string(),
-      section: section_code.to_string(),
+      section_id: section_code.to_string(),
       class_number: course_number,
       section_type: section_type,
       meeting_details: meeting_details,
@@ -566,6 +689,84 @@ impl CourseCatalog {
     return result;
   }
 
+  pub fn generate_possibilites(&self, courses: Vec<String>) -> Vec<Vec<(String, String)>> {
+    let mut course_and_section_types: BTreeMap<String, Vec<(String, Vec<MeetingTimes>)>> =
+      BTreeMap::new();
+
+    let course_catalog = self.courses.read().unwrap();
+    for course_id in courses {
+      for section in &course_catalog
+        .get(&course_id)
+        .unwrap()
+        .read()
+        .unwrap()
+        .sections
+      {
+        course_and_section_types
+          .get_mut(&format!("{}:{}", course_id.clone(), section.section_type))
+          .unwrap_or(&mut Vec::new())
+          .push((section.section_id.clone(), section.meeting_details.clone()));
+      }
+    }
+
+    let course_and_section_types: Vec<(String, Vec<(String, Vec<MeetingTimes>)>)> =
+      course_and_section_types
+        .into_iter()
+        .sorted_by(|a, b| b.1.len().cmp(&a.1.len()))
+        .collect_vec();
+
+    let course_and_section_types = Arc::new(course_and_section_types);
+
+    let possibilites = Arc::new(Mutex::new(Vec::new()));
+
+    let processed_tree = Arc::new(Vec::new());
+
+    fn possibilites_from_course(
+      course_and_section_types: &Arc<Vec<(String, Vec<(String, Vec<MeetingTimes>)>)>>,
+      processed_tree: &Arc<Vec<Vec<MeetingTimes>>>,
+      possibilites: &Arc<Mutex<Vec<Vec<(String, String)>>>>,
+      path: &mut Vec<(String, String)>,
+      index: usize,
+    ) {
+      let current_course = course_and_section_types.get(index).unwrap();
+      let sections = current_course.clone().1;
+      for (section_id, meeting_times) in sections {
+        if Arc::clone(processed_tree).iter().any(|v| {
+          v.iter()
+            .any(|v| meeting_times.iter().any(|sv| sv.overlaps_with(v)))
+        }) {
+          continue;
+        }
+        let mut path = path.clone();
+        path.push((current_course.clone().0, section_id));
+        if index - 1 == course_and_section_types.len() {
+          possibilites.lock().unwrap().push(path);
+        } else {
+          possibilites_from_course(
+            course_and_section_types,
+            processed_tree,
+            possibilites,
+            &mut path,
+            index + 1,
+          );
+        }
+      }
+    }
+
+    if course_and_section_types.len() == 0 {
+      return possibilites.lock().unwrap().to_owned();
+    } else {
+      possibilites_from_course(
+        &course_and_section_types,
+        &processed_tree,
+        &possibilites,
+        &mut Vec::new(),
+        0,
+      );
+    }
+    return possibilites.lock().unwrap().to_owned();
+  }
+
   pub fn as_json(self: &Self) -> String {
     json!(*self.courses.read().unwrap()).to_string()
   }
@@ -581,11 +782,4 @@ fn get_regex_match<'a>(re: &Regex, str: &'a str, i: usize) -> &'a str {
     .get(i)
     .unwrap()
     .as_str()
-}
-
-fn min(v1: f32, v2: f32) -> f32 {
-  if v1 > v2 { v2 } else { v1 }
-}
-fn max(v1: f32, v2: f32) -> f32 {
-  if v1 < v2 { v2 } else { v1 }
 }

@@ -1404,7 +1404,7 @@ function SectionPreview() {
 								courseId: course.course_id,
 							})
 						)?.sections?.filter((s) =>
-							course.sections.some((ss) => ss === s.section),
+							course.sections.some((ss) => ss === s.section_id),
 						) ?? [],
 				),
 			)
@@ -1415,7 +1415,7 @@ function SectionPreview() {
 		() =>
 			course?.sections.sort((a, b) => {
 				const typeCmp = a.section_type.localeCompare(b.section_type);
-				const secCmp = a.section.localeCompare(b.section);
+				const secCmp = a.section_id.localeCompare(b.section_id);
 				return typeCmp !== 0 ? typeCmp : secCmp;
 			}),
 		[course?.sections],
@@ -1423,7 +1423,9 @@ function SectionPreview() {
 
 	const isSelected = useMemo(
 		() =>
-			selectedCourse?.sections.includes(sections?.[selection]?.section ?? ""),
+			selectedCourse?.sections.includes(
+				sections?.[selection]?.section_id ?? "",
+			),
 		[sections, selectedCourse, selection],
 	);
 
@@ -1555,7 +1557,7 @@ function SectionPreview() {
 		const keydownListener = (evt: KeyboardEvent) => {
 			if (evt.key === "Enter") {
 				evt.preventDefault();
-				select(sections?.[selection]?.section ?? "");
+				select(sections?.[selection]?.section_id ?? "");
 				return;
 			}
 			if (document.activeElement !== searchBoxRef.current) {
@@ -1730,7 +1732,9 @@ function SectionPreview() {
 															sections?.filter(
 																(s) =>
 																	s.section_type === t &&
-																	selectedCourse?.sections.includes(s.section),
+																	selectedCourse?.sections.includes(
+																		s.section_id,
+																	),
 															).length
 														}{" "}
 														selected
@@ -1749,12 +1753,12 @@ function SectionPreview() {
 																buttonIndex
 															].some((v) => v);
 															const isInCourseSelection =
-																selectedCourse?.sections.includes(s.section);
+																selectedCourse?.sections.includes(s.section_id);
 
 															return (
 																<button
 																	type="button"
-																	key={s.section}
+																	key={s.section_id}
 																	ref={(btn) => {
 																		// biome-ignore lint/style/noNonNullAssertion: button guarenteed to exist
 																		buttonRefs.current[buttonIndex] = btn!;
@@ -1792,7 +1796,7 @@ function SectionPreview() {
 																		)}
 																	/>
 																	<span className="flex-1 truncate text-start w-full">
-																		{s.section}
+																		{s.section_id}
 																	</span>
 																	<div className="ml-auto" />
 																	{hasWarning && !isInCourseSelection && (
@@ -1828,7 +1832,9 @@ function SectionPreview() {
 										<>
 											<h2 className="text-xl font-bold flex items-start gap-2 text-foreground mb-2">
 												<ListTree className="stroke-3 shrink-0 mt-1.5" />{" "}
-												<span className="h-5">Section: {section?.section}</span>
+												<span className="h-5">
+													Section: {section?.section_id}
+												</span>
 											</h2>
 											<span className="text-xs text-muted-foreground flex items-start gap-2">
 												<BookBookmark className="shrink-0 mx-1 stroke-foreground stroke-2" />
@@ -2098,7 +2104,7 @@ function SectionPreview() {
 								variant="secondary"
 								className="rounded-lg ml-auto"
 								onClick={() => {
-									select(sections?.[selection]?.section ?? "");
+									select(sections?.[selection]?.section_id ?? "");
 								}}
 							>
 								{isSelected ? "Remove" : "Select"}
@@ -2337,7 +2343,7 @@ function PreviewPanel() {
 				);
 				return course.sections.flatMap((section) => {
 					const sectionDetails = courseDetails?.sections.find(
-						(s) => s.section === section,
+						(s) => s.section_id === section,
 					);
 
 					const repeatedTimeInformation = new Set<string>();
@@ -3330,7 +3336,7 @@ function GeneratorResults() {
 				);
 				return course.sections.flatMap((section) => {
 					const sectionDetails = courseDetails?.sections.find(
-						(s) => s.section === section,
+						(s) => s.section_id === section,
 					);
 
 					const repeatedTimeInformation = new Set<string>();

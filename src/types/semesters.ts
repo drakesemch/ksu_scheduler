@@ -83,7 +83,7 @@ export interface Course {
 
 export interface Section {
 	department: string;
-	section: string;
+	section_id: string;
 	class_number: number;
 	section_type: SectionType;
 	meeting_details: MeetingTimes[];
