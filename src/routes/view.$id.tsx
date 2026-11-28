@@ -132,6 +132,7 @@ import {
 import {
 	type CourseData,
 	enrollmentStates,
+	type Generations,
 	type ProjectState,
 } from "@/types/projects";
 import {
@@ -3235,6 +3236,16 @@ function WeekPreview({
 
 function Generator() {
 	const dialogOpen = useSelector(store, (s) => s.appState.generator.open);
+	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
+	const courseIds = useSelector(
+		store,
+		(s) => s.projectData.courses.map((c) => c.course_id),
+		{
+			compare: (a, b) =>
+				a.length === b.length && a.every((id, i) => id === b[i]),
+		},
+	);
+
 	const isGenerating = useSelector(
 		store,
 		(s) => s.appState.generator.generating,
@@ -3242,39 +3253,54 @@ function Generator() {
 
 	useEffect(() => {
 		if (!dialogOpen) return;
-		// updateStore({
-		// 	appState: {
-		// 		generator: {
-		// 			generating: true,
-		// 		},
-		// 	},
-		// });
 
-		setTimeout(() => {
+		updateStore({
+			appState: {
+				generator: {
+					generating: true,
+				},
+			},
+		});
+		(async () => {
+			const results = await invoke<Generations>("generate_options", {
+				semesterId,
+				courseIds,
+			});
+			console.log(
+				"results",
+				results.map((v) =>
+					v.reduce(
+						(l, [k, v]) => {
+							l[k] ??= [] as string[];
+							l[k].push(v);
+							return l;
+						},
+						{} as Record<string, string[]>,
+					),
+				),
+			);
 			updateStore({
 				appState: {
 					generator: {
 						generating: false,
+						generations: results.map((v) =>
+							v.reduce(
+								(l, [k, v]) => {
+									l[k] ??= [] as string[];
+									l[k].push(v);
+									return l;
+								},
+								{} as Record<string, string[]>,
+							),
+						),
 					},
 				},
 			});
-		}, 5000);
-	}, [dialogOpen]);
+		})();
+	}, [dialogOpen, semesterId, courseIds]);
 
 	return (
-		<Dialog
-			open={dialogOpen}
-			onOpenChange={(v) => {
-				if (isGenerating) return;
-				updateStore({
-					appState: {
-						generator: {
-							open: v,
-						},
-					},
-				});
-			}}
-		>
+		<Dialog open={dialogOpen}>
 			<DialogContent
 				className={cn(
 					!isGenerating &&
@@ -3312,6 +3338,11 @@ function GeneratorResults() {
 
 	// Project State
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
+	const selection = useSelector(store, (s) => s.appState.generator.selection);
+	const generatorResults = useSelector(
+		store,
+		(s) => s.appState.generator.generations,
+	);
 	const selectedCourses = useSelector(store, (s) => s.projectData.courses);
 
 	// Other State
@@ -3334,62 +3365,81 @@ function GeneratorResults() {
 				const courseDetails = coursesDetails?.find(
 					(c) => c?.course_id === course.course_id,
 				);
-				return course.sections.flatMap((section) => {
-					const sectionDetails = courseDetails?.sections.find(
-						(s) => s.section_id === section,
-					);
+				console.log(
+					generatorResults,
+					generatorResults?.[selection - 1],
+					selection,
+					generatorResults?.[selection - 1]?.[course.course_id],
+				);
+				return (
+					generatorResults?.[selection - 1]?.[course.course_id]?.flatMap?.(
+						(section) => {
+							const sectionDetails = courseDetails?.sections.find(
+								(s) => s.section_id === section,
+							);
 
-					const repeatedTimeInformation = new Set<string>();
+							console.log("section", section, sectionDetails);
 
-					return (
-						sectionDetails?.meeting_details.flatMap((m) =>
-							m.days
-								.flatMap((d) => {
-									const key = `${d}${JSON.stringify(m.time)}`;
+							const repeatedTimeInformation = new Set<string>();
 
-									if (repeatedTimeInformation.has(key)) return undefined;
-									repeatedTimeInformation.add(key);
+							return (
+								sectionDetails?.meeting_details.flatMap((m) =>
+									m.days
+										.flatMap((d) => {
+											const key = `${d}${JSON.stringify(m.time)}`;
 
-									return {
-										dateRanges:
-											sectionDetails?.meeting_details.reduce(
-												(p, mm) => [
-													// biome-ignore lint/performance/noAccumulatingSpread: probably a bad way to implement, but for small datasets, should be negligable?
-													...p,
-													...mm.days
-														.filter(
-															(dd) =>
-																dd === d &&
-																JSON.stringify(mm.time) ===
-																	JSON.stringify(m.time),
-														)
-														.map(() => ({
-															start: Temporal.PlainDate.from(
-																mm.date?.start ?? "",
-															),
-															end: Temporal.PlainDate.from(mm.date?.end ?? ""),
-														})),
-												],
-												[] as {
-													start: Temporal.PlainDate;
-													end: Temporal.PlainDate;
-												}[],
-											) ?? [],
-										dayOfWeek: d,
-										eventName: `${course?.course_id}: ${courseDetails?.course_name}`,
-										description: `Section: ${section} — ${sectionDetails.section_type}`,
-										time: {
-											start: Temporal.PlainTime.from(m.time?.start ?? ""),
-											end: Temporal.PlainTime.from(m.time?.end ?? ""),
-										},
-									} as Item;
-								})
-								.filter((v) => v !== undefined),
-						) ?? []
-					);
-				});
+											if (repeatedTimeInformation.has(key)) return undefined;
+											repeatedTimeInformation.add(key);
+
+											return {
+												dateRanges:
+													sectionDetails?.meeting_details.reduce(
+														(p, mm) => [
+															// biome-ignore lint/performance/noAccumulatingSpread: probably a bad way to implement, but for small datasets, should be negligable?
+															...p,
+															...mm.days
+																.filter(
+																	(dd) =>
+																		dd === d &&
+																		JSON.stringify(mm.time) ===
+																			JSON.stringify(m.time),
+																)
+																.map(() => ({
+																	start: Temporal.PlainDate.from(
+																		mm.date?.start ?? "",
+																	),
+																	end: Temporal.PlainDate.from(
+																		mm.date?.end ?? "",
+																	),
+																})),
+														],
+														[] as {
+															start: Temporal.PlainDate;
+															end: Temporal.PlainDate;
+														}[],
+													) ?? [],
+												dayOfWeek: d,
+												eventName: `${course?.course_id}: ${courseDetails?.course_name}`,
+												description: `Section: ${section} — ${sectionDetails.section_type}`,
+												time: {
+													start: Temporal.PlainTime.from(m.time?.start ?? ""),
+													end: Temporal.PlainTime.from(m.time?.end ?? ""),
+												},
+											} as Item;
+										})
+										.filter((v) => v !== undefined),
+								) ?? []
+							);
+						},
+					) ?? []
+				);
 			}),
-		[coursesDetails?.find, selectedCourses?.flatMap],
+		[
+			coursesDetails?.find,
+			selectedCourses?.flatMap,
+			generatorResults,
+			selection,
+		],
 	);
 
 	return (
@@ -3466,38 +3516,75 @@ function GeneratorResults() {
 			</ScrollArea>
 			<div className="flex border-t justify-start items-center p-6 gap-4">
 				<InputGroup className="w-27 h-9 ml-[-0.5px]">
-					<InputGroupButton className="-ml-px border-r-border size-9 rounded-none rounded-l-md hover:bg-border">
+					<InputGroupButton
+						className="-ml-px border-r-border size-9 rounded-none rounded-l-md hover:bg-border"
+						onClick={() =>
+							updateStore((s) => ({
+								appState: {
+									generator: {
+										selection: Math.max(
+											Math.min(
+												s.appState.generator.selection - 1,
+												generatorResults.length,
+											),
+											1,
+										),
+									},
+								},
+							}))
+						}
+					>
 						<ChevronLeft />
 					</InputGroupButton>
 					<InputGroupInput
 						type="number"
-						value={1}
+						value={selection}
 						className="input font-mono text-center text-foreground h-9"
-						onChange={(_evt) =>
-							// updateStore((s) => ({
-							// 	projectData: {
-							// 		courses: s.projectData.courses.map((c) => {
-							// 			if (c.course_id !== course.course_id) return c;
-							// 			return {
-							// 				...c,
-							// 				credit_hours: Number(evt.target.value),
-							// 			};
-							// 		}),
-							// 	},
-							// }))
-							void 0
+						onChange={(evt) =>
+							updateStore({
+								appState: {
+									generator: {
+										selection: Math.max(
+											Math.min(
+												Number(evt.target.value) || 1,
+												generatorResults.length,
+											),
+											1,
+										),
+									},
+								},
+							})
 						}
-						min={0}
-						max={99}
+						min={1}
+						max={generatorResults.length}
 					/>
-					<InputGroupButton className="-mr-px border-l-border size-9 rounded-none rounded-r-md hover:bg-border">
+					<InputGroupButton
+						className="-mr-px border-l-border size-9 rounded-none rounded-r-md hover:bg-border"
+						onClick={() =>
+							updateStore((s) => ({
+								appState: {
+									generator: {
+										selection: Math.max(
+											Math.min(
+												s.appState.generator.selection + 1,
+												generatorResults.length,
+											),
+											1,
+										),
+									},
+								},
+							}))
+						}
+					>
 						<ChevronRight />
 					</InputGroupButton>
 				</InputGroup>
 				<span className="text-muted-foreground text-xs gap-1 flex items-center -ml-2">
 					<Slash />
-					<span className="font-mono ml-1 w-[3ch] text-right">32</span>
-					<Spinner />
+					<span className="font-mono ml-1 w-[3ch] text-right">
+						{generatorResults.length}
+					</span>
+					{/* <Spinner /> */}
 				</span>
 				<div className="ml-auto" />
 				<span className="text-muted-foreground text-xs gap-1 flex items-center">

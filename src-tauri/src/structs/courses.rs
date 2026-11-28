@@ -1,7 +1,6 @@
 use std::{
-  collections::{BTreeMap, BTreeSet, vec_deque::IntoIter},
+  collections::{BTreeMap, BTreeSet},
   fmt::Display,
-  rc::Rc,
   str::FromStr,
   sync::{Arc, LazyLock, Mutex, RwLock},
 };
@@ -702,9 +701,13 @@ impl CourseCatalog {
         .unwrap()
         .sections
       {
+        let key = format!("{}:{}", course_id.clone(), section.section_type);
+        if !course_and_section_types.contains_key(&key) {
+          course_and_section_types.insert(key.clone(), Vec::new());
+        }
         course_and_section_types
-          .get_mut(&format!("{}:{}", course_id.clone(), section.section_type))
-          .unwrap_or(&mut Vec::new())
+          .get_mut(&key)
+          .unwrap()
           .push((section.section_id.clone(), section.meeting_details.clone()));
       }
     }
@@ -713,17 +716,18 @@ impl CourseCatalog {
       course_and_section_types
         .into_iter()
         .sorted_by(|a, b| b.1.len().cmp(&a.1.len()))
+        .map(|v| (v.0.split(":").next().unwrap().to_string(), v.1))
         .collect_vec();
 
     let course_and_section_types = Arc::new(course_and_section_types);
 
     let possibilites = Arc::new(Mutex::new(Vec::new()));
 
-    let processed_tree = Arc::new(Vec::new());
+    let processed_tree = Arc::new(Mutex::new(Vec::new()));
 
     fn possibilites_from_course(
       course_and_section_types: &Arc<Vec<(String, Vec<(String, Vec<MeetingTimes>)>)>>,
-      processed_tree: &Arc<Vec<Vec<MeetingTimes>>>,
+      processed_tree: &Arc<Mutex<Vec<Vec<MeetingTimes>>>>,
       possibilites: &Arc<Mutex<Vec<Vec<(String, String)>>>>,
       path: &mut Vec<(String, String)>,
       index: usize,
@@ -731,7 +735,7 @@ impl CourseCatalog {
       let current_course = course_and_section_types.get(index).unwrap();
       let sections = current_course.clone().1;
       for (section_id, meeting_times) in sections {
-        if Arc::clone(processed_tree).iter().any(|v| {
+        if processed_tree.lock().unwrap().iter().any(|v| {
           v.iter()
             .any(|v| meeting_times.iter().any(|sv| sv.overlaps_with(v)))
         }) {
@@ -739,9 +743,10 @@ impl CourseCatalog {
         }
         let mut path = path.clone();
         path.push((current_course.clone().0, section_id));
-        if index - 1 == course_and_section_types.len() {
+        if index + 1 == course_and_section_types.len() {
           possibilites.lock().unwrap().push(path);
         } else {
+          processed_tree.lock().unwrap().push(meeting_times);
           possibilites_from_course(
             course_and_section_types,
             processed_tree,
@@ -749,6 +754,7 @@ impl CourseCatalog {
             &mut path,
             index + 1,
           );
+          processed_tree.lock().unwrap().pop();
         }
       }
     }

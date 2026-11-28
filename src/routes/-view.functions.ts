@@ -2,7 +2,7 @@ import { createStore } from "@tanstack/react-store";
 import { invoke } from "@tauri-apps/api/core";
 import deepmerge from "deepmerge";
 import type { usePanelCallbackRef } from "react-resizable-panels";
-import type { Generation, ProjectData } from "@/types/projects";
+import type { Generations, ProjectData } from "@/types/projects";
 import type { Course, CourseState, SemesterState } from "@/types/semesters";
 
 export const store = createStore({
@@ -46,9 +46,12 @@ export const store = createStore({
 		generator: {
 			open: false,
 			generating: true,
-			selection: 0,
+			selection: 1,
 			applied: -1,
-			generations: [] as Generation[],
+			generations: {} as Record<
+				Generations[number][number][0],
+				Generations[number][number][1][]
+			>[],
 		},
 		creditHourMismatch: [] as string[],
 	},

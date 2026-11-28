@@ -288,6 +288,19 @@ async fn course_details(
 }
 
 #[tauri::command]
+async fn generate_options(
+  _app: AppHandle,
+  semester_id: String,
+  course_ids: Vec<String>,
+) -> Result<Vec<Vec<(String, String)>>, String> {
+  let catalog = COURSE_CATALOG.read().unwrap();
+  let Some(catalog) = catalog.get(&semester_id) else {
+    return Ok(Vec::new());
+  };
+  return Ok(catalog.generate_possibilites(course_ids));
+}
+
+#[tauri::command]
 async fn start_download(app: AppHandle, name: String) -> Result<(), String> {
   let data_dir = app.path().app_data_dir().unwrap();
 
@@ -425,6 +438,7 @@ pub fn run() {
       reorder_projects,
       open_project,
       course_details,
+      generate_options,
       set_project_data,
       save_project,
       delete_project,
