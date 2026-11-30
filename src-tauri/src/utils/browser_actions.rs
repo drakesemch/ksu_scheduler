@@ -432,9 +432,9 @@ pub async fn pull_data(
       for _ in 0..last_added {
         let key = lines_to_write.pop_front().unwrap();
         let cols = &rows[&key];
-        let line = cols.join(",").replace("\n", "\\n");
-        course_catalog.add_line(line.as_str());
+        let line = cols.join(",").replace("\n", "\\n").replace("  ", " ");
         writeln!(w, "{}", line)?;
+        course_catalog.add_line(line.as_str());
       }
     }
 

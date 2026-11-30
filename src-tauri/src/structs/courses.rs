@@ -100,8 +100,10 @@ impl FromStr for Time {
   type Err = String;
 
   fn from_str(s: &str) -> Result<Self, Self::Err> {
-    let minute = get_regex_match(&MINUTE_REGEX, s, 0).parse().unwrap();
-    let mut hour = get_regex_match(&HOUR_REGEX, s, 0).parse::<u8>().unwrap();
+    let mut hour = get_regex_match(&0, &HOUR_REGEX, s, 0)
+      .parse::<u8>()
+      .unwrap();
+    let minute = get_regex_match(&0, &MINUTE_REGEX, s, 0).parse().unwrap();
     let afternoon = s.to_lowercase().contains("pm");
     if hour == 12 {
       if !afternoon {
@@ -385,6 +387,7 @@ impl CourseCatalog {
   }
 
   pub fn add_line(&self, line_item: &str) {
+    let line_num = self.courses.read().unwrap().len().clone();
     // dbg!(line_item);
     // Parse the line
     let mut parts = line_item.split(",");
@@ -416,17 +419,26 @@ impl CourseCatalog {
     let credit_hour_min: f32;
     let credit_hour_max: f32;
     if course_nbr_and_credit_hours.contains("|") {
-      course_number = get_regex_match(&COURSE_NUMBER_REGEX, course_nbr_and_credit_hours, 0)
-        .parse()
-        .unwrap();
-      let credit_hours_str =
-        get_regex_match(&CREDIT_HOURS_STR_REGEX, course_nbr_and_credit_hours, 0);
+      course_number = get_regex_match(
+        &line_num,
+        &COURSE_NUMBER_REGEX,
+        course_nbr_and_credit_hours,
+        0,
+      )
+      .parse()
+      .unwrap();
+      let credit_hours_str = get_regex_match(
+        &line_num,
+        &CREDIT_HOURS_STR_REGEX,
+        course_nbr_and_credit_hours,
+        0,
+      );
       if credit_hours_str.contains("-") {
         // dbg!("credit hours", get_regex_match(r"(?:\d{1,2})-(?:\d{1,2})", credit_hours_str, 0));
-        credit_hour_min = get_regex_match(&CREDIT_HOURS_MIN_REGEX, credit_hours_str, 0)
+        credit_hour_min = get_regex_match(&line_num, &CREDIT_HOURS_MIN_REGEX, credit_hours_str, 0)
           .parse()
           .unwrap();
-        credit_hour_max = get_regex_match(&CREDIT_HOURS_MAX_REGEX, credit_hours_str, 0)
+        credit_hour_max = get_regex_match(&line_num, &CREDIT_HOURS_MAX_REGEX, credit_hours_str, 0)
           .parse()
           .unwrap();
       } else {
@@ -434,20 +446,25 @@ impl CourseCatalog {
         credit_hour_max = credit_hours_str.parse().unwrap();
       }
     } else {
-      course_number = get_regex_match(&COURSE_NUMBER_NO_PIPE_REGEX, course_nbr_and_credit_hours, 0)
-        .parse()
-        .unwrap();
+      course_number = get_regex_match(
+        &line_num,
+        &COURSE_NUMBER_NO_PIPE_REGEX,
+        course_nbr_and_credit_hours,
+        0,
+      )
+      .parse()
+      .unwrap();
       credit_hour_min = 0.0;
       credit_hour_max = 0.0;
     }
 
     let meeting_and_section_type = course_details.next().unwrap();
     let meeting_method: MeetingMethod =
-      get_regex_match(&MEETING_TYPE_REGEX, meeting_and_section_type, 0)
+      get_regex_match(&line_num, &MEETING_TYPE_REGEX, meeting_and_section_type, 0)
         .parse()
         .unwrap();
     let section_type: SectionType =
-      get_regex_match(&SECTION_TYPE_REGEX, meeting_and_section_type, 0)
+      get_regex_match(&line_num, &SECTION_TYPE_REGEX, meeting_and_section_type, 0)
         .parse()
         .unwrap();
 
@@ -523,13 +540,25 @@ impl CourseCatalog {
         days_of_week.insert(DaysOfWeek::Saturday);
       }
 
+      if days_of_week.len() == 0 {
+        continue;
+      }
+
       let time_range_parts = parts.collect_vec().join(" ");
       let time_range = if time_range_parts.len() != 0
         && let mut time_range_parts = time_range_parts.split("-")
       {
         Some(Range::<Time> {
-          start: time_range_parts.next().unwrap().parse().unwrap(),
-          end: time_range_parts.next().unwrap().parse().unwrap(),
+          start: time_range_parts
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap_or_else(|_| panic!("Wrong format str {} on line {}", &line_item, &line_num)),
+          end: time_range_parts
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap_or_else(|_| panic!("Wrong format str {} on line {}", &line_item, &line_num)),
         })
       } else {
         None
@@ -552,13 +581,13 @@ impl CourseCatalog {
     let enrolled_line = capacity.next().unwrap();
     let waitlisted_line = capacity.next().unwrap();
 
-    let enrolled = get_regex_match(&ENROLLED_REGEX, enrolled_line, 0)
+    let enrolled = get_regex_match(&line_num, &ENROLLED_REGEX, enrolled_line, 0)
       .parse()
       .unwrap();
-    let max_enrollment = get_regex_match(&CAPACITY_REGEX, enrolled_line, 0)
+    let max_enrollment = get_regex_match(&line_num, &CAPACITY_REGEX, enrolled_line, 0)
       .parse()
       .unwrap();
-    let waitlisted = get_regex_match(&WAITLISTED_REGEX, waitlisted_line, 0)
+    let waitlisted = get_regex_match(&line_num, &WAITLISTED_REGEX, waitlisted_line, 0)
       .parse()
       .unwrap();
 
@@ -778,11 +807,11 @@ impl CourseCatalog {
   }
 }
 
-fn get_regex_match<'a>(re: &Regex, str: &'a str, i: usize) -> &'a str {
+fn get_regex_match<'a>(line_num: &usize, re: &Regex, str: &'a str, i: usize) -> &'a str {
   re.captures(str)
     .unwrap()
     .unwrap_or_else(|| {
-      dbg!(re, str);
+      dbg!(line_num, re, str);
       panic!("something went wrong");
     })
     .get(i)
