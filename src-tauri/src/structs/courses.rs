@@ -800,7 +800,6 @@ impl CourseCatalog {
     ) {
       let current_course = course_and_section_types.get(index).unwrap();
       let sections = current_course.clone().1;
-      let mut any_processed = false;
       for (section_id, meeting_times) in sections {
         if processed_tree.lock().unwrap().iter().any(|v| {
           v.1
@@ -809,7 +808,6 @@ impl CourseCatalog {
         }) {
           continue;
         }
-        any_processed = true;
         let mut path = path.clone();
         path.push((current_course.clone().0, section_id.clone()));
         if index + 1 == course_and_section_types.len() {
