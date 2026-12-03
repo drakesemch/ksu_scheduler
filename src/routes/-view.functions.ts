@@ -31,6 +31,7 @@ export const store = createStore({
 		selectionTabSelection: "courses" as "courses" | "generator",
 		preview: {
 			collapsed: false,
+			hoverId: undefined as string | undefined,
 			selection: "list" as "list" | "week",
 			blockHeight: 2,
 			weekWidth: 32,
@@ -54,10 +55,9 @@ export const store = createStore({
 			generating: true,
 			selection: 1,
 			applied: -1,
-			generations: {} as Record<
-				Generations[number][number][0],
-				Generations[number][number][1][]
-			>[],
+			locked: {} as Record<string, string[]>,
+			pinned: {} as Record<string, string[]>,
+			generations: {} as Record<string, string[]>[],
 		},
 		creditHourMismatch: [] as string[],
 	},

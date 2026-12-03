@@ -8,7 +8,6 @@ import { cn } from "cn";
 import {
 	AlertCircle,
 	Asterisk,
-	Ban,
 	BatteryWarning,
 	BookBookmark,
 	BookHeart,
@@ -33,8 +32,10 @@ import {
 	Info,
 	List,
 	ListTree,
+	Lock,
 	Minus,
 	NotebookText,
+	Pin,
 	Plus,
 	Save,
 	Search,
@@ -57,9 +58,11 @@ import {
 	XCircle,
 } from "lucide-react";
 import { Reorder, useDragControls } from "motion/react";
-import {
+import React, {
 	type CSSProperties,
 	Fragment,
+	type HTMLAttributes,
+	type MouseEventHandler,
 	useCallback,
 	useEffect,
 	useMemo,
@@ -2671,6 +2674,17 @@ function CourseItem({ course }: { course: CourseData }) {
 	const [courseDetails, setCourseDetails] = useState<Course | null>(null);
 	const [adjustmentFactor, setAdjustmentFactor] = useState(0);
 	const [container, setContainer] = useState<HTMLElement>();
+	const salinaCourses = useSelector(store, (s) => s.projectData.salina_courses);
+	const sections = useMemo(
+		() =>
+			courseDetails?.sections.filter(
+				(s) =>
+					salinaCourses === "Include" ||
+					s.department.toLowerCase().includes("salina") ===
+						(salinaCourses === "Exclusive"),
+			) ?? [],
+		[courseDetails?.sections.filter, salinaCourses],
+	);
 	const creditHourMismatch = useMemo(
 		() =>
 			course.credit_hours > (courseDetails?.credit_hours.max ?? 18) ||
@@ -2715,6 +2729,25 @@ function CourseItem({ course }: { course: CourseData }) {
 			document.body.removeEventListener("keyup", listener);
 		};
 	}, [semesterId, course.course_id]);
+
+	useEffect(() => {
+		updateStore({
+			appState: {
+				generator: {
+					locked: {
+						[course.course_id]: courseDetails?.section_types.flatMap((type) => {
+							const results = sections.filter((s) => s.section_type === type);
+							if (results.length === 1) {
+								return results[0].section_id;
+							} else {
+								return [];
+							}
+						}),
+					},
+				},
+			},
+		});
+	}, [course.course_id, sections, courseDetails?.section_types.flatMap]);
 
 	useEffect(() => {
 		if (adjustmentFactor === 0) return;
@@ -2860,8 +2893,7 @@ function CourseItem({ course }: { course: CourseData }) {
 							<Check /> {course?.sections.length} <Slash className="mx-1" />{" "}
 							<Group /> {courseDetails?.section_types.length}{" "}
 							<span className="hidden @sm:flex items-center gap-0.5">
-								<Slash className="mx-1" /> <List />{" "}
-								{courseDetails?.sections.length}
+								<Slash className="mx-1" /> <List /> {sections.length}
 							</span>
 						</span>
 					</HoverCardTrigger>
@@ -2983,7 +3015,17 @@ const END_HOUR = 21; // 9pm
 const blocks = (END_HOUR - START_HOUR) * 4;
 // 7am - 9pm ==> 14h (56blks)
 
-function ListPreview({ items }: { items: Event[] }) {
+function ListPreview({
+	items,
+	fromGenerator,
+}: {
+	items: Event[];
+	fromGenerator?: boolean;
+}) {
+	const hoverId = useSelector(store, (s) => s.appState.preview.hoverId);
+	const locked = useSelector(store, (s) => s.appState.generator.locked);
+	const pinned = useSelector(store, (s) => s.appState.generator.pinned);
+
 	return (
 		<div className="flex flex-col gap-2 max-w-[80ch] mx-auto w-full">
 			{daysOfWeek.map((dow) => (
@@ -3004,8 +3046,16 @@ function ListPreview({ items }: { items: Event[] }) {
 							Temporal.PlainTime.compare(a.time.start, b.time.start),
 						)
 						.map((d, i, a) => {
+							const courseId = d.eventName.split(": ")[0];
+							const sectionId =
+								d.description?.replace("Section: ", "").split(" — ")[0] ?? "";
+							const isLocked =
+								fromGenerator && locked[courseId]?.includes(sectionId);
+							const isPinned =
+								fromGenerator && pinned[courseId]?.includes(sectionId);
+
 							return (
-								<>
+								<Fragment key={d.eventName}>
 									{i !== 0 && (
 										<EventSeparator
 											a={a[i - 1]}
@@ -3014,8 +3064,59 @@ function ListPreview({ items }: { items: Event[] }) {
 											forceMinSize
 										/>
 									)}
-									<EventCard event={d} />
-								</>
+									<EventCard
+										event={d}
+										className={cn(
+											hoverId === `${d.eventName}:${d.description}` &&
+												"ring-2 ring-primary bg-[color-mix(in_oklch,var(--background),var(--primary)_2%)]",
+										)}
+										icon={(() => {
+											if (isLocked) return <Lock />;
+											if (isPinned) return <Pin />;
+										})()}
+										onClick={() => {
+											if (!fromGenerator) return;
+											console.log("clk");
+											updateStore((s) => ({
+												appState: {
+													generator: {
+														pinned: {
+															...s.appState.generator.pinned,
+															[courseId]: isPinned
+																? s.appState.generator.pinned[courseId].filter(
+																		(s) => s !== sectionId,
+																	)
+																: [
+																		...(s.appState.generator.pinned[courseId] ??
+																			[]),
+																		sectionId,
+																	],
+														},
+														selection: 1,
+													},
+												},
+											}));
+										}}
+										onMouseOver={() =>
+											updateStore({
+												appState: {
+													preview: {
+														hoverId: `${d.eventName}:${d.description}`,
+													},
+												},
+											})
+										}
+										onMouseOut={() =>
+											updateStore({
+												appState: {
+													preview: {
+														hoverId: undefined,
+													},
+												},
+											})
+										}
+									/>
+								</Fragment>
 							);
 						})}
 				</div>
@@ -3024,9 +3125,18 @@ function ListPreview({ items }: { items: Event[] }) {
 	);
 }
 
-function WeekPreview({ items }: { items: Event[] }) {
+function WeekPreview({
+	items,
+	fromGenerator = false,
+}: {
+	items: Event[];
+	fromGenerator?: boolean;
+}) {
 	const blockHeight = useSelector(store, (s) => s.appState.preview.blockHeight);
 	const width = useSelector(store, (s) => s.appState.preview.weekWidth);
+	const hoverId = useSelector(store, (s) => s.appState.preview.hoverId);
+	const locked = useSelector(store, (s) => s.appState.generator.locked);
+	const pinned = useSelector(store, (s) => s.appState.generator.pinned);
 
 	return (
 		<div
@@ -3119,13 +3229,74 @@ function WeekPreview({ items }: { items: Event[] }) {
 								Temporal.PlainTime.compare(a.time.start, b.time.start),
 							)
 							.map((d, i, a) => {
+								const courseId = d.eventName.split(": ")[0];
+								const sectionId =
+									d.description?.replace("Section: ", "").split(" — ")[0] ?? "";
+								const isLocked =
+									fromGenerator && locked[courseId]?.includes(sectionId);
+								const isPinned =
+									fromGenerator && pinned[courseId]?.includes(sectionId);
+
 								return (
-									<>
+									<Fragment key={`${d.eventName}:${dow}`}>
 										{i !== 0 && (
 											<EventSeparator a={a[i - 1]} b={d} positioned toScale />
 										)}
-										<EventCard event={d} className="absolute" positioned />
-									</>
+										<EventCard
+											event={d}
+											positioned
+											className={cn(
+												hoverId === `${d.eventName}:${d.description}` &&
+													"ring-2 ring-primary bg-[color-mix(in_oklch,var(--background),var(--primary)_2%)]",
+											)}
+											icon={(() => {
+												if (isLocked) return <Lock />;
+												if (isPinned) return <Pin />;
+											})()}
+											onClick={() => {
+												if (!fromGenerator) return;
+												console.log("clk");
+												updateStore((s) => ({
+													appState: {
+														generator: {
+															pinned: {
+																...s.appState.generator.pinned,
+																[courseId]: isPinned
+																	? s.appState.generator.pinned[
+																			courseId
+																		].filter((s) => s !== sectionId)
+																	: [
+																			...(s.appState.generator.pinned[
+																				courseId
+																			] ?? []),
+																			sectionId,
+																		],
+															},
+															selection: 1,
+														},
+													},
+												}));
+											}}
+											onMouseOver={() =>
+												updateStore({
+													appState: {
+														preview: {
+															hoverId: `${d.eventName}:${d.description}`,
+														},
+													},
+												})
+											}
+											onMouseOut={() =>
+												updateStore({
+													appState: {
+														preview: {
+															hoverId: undefined,
+														},
+													},
+												})
+											}
+										/>
+									</Fragment>
 								);
 							})}
 					</div>
@@ -3304,16 +3475,17 @@ function EventCard({
 	positioned = false,
 	toScale = true,
 	forceMinSize = false,
+	icon,
 	className,
 	style,
+	...props
 }: {
 	event: Event;
 	positioned?: boolean;
 	toScale?: boolean;
 	forceMinSize?: boolean;
-	className?: string;
-	style?: CSSProperties;
-}) {
+	icon?: React.ReactNode;
+} & HTMLAttributes<HTMLDivElement>) {
 	const blockHeight = useSelector(store, (s) => s.appState.preview.blockHeight);
 
 	// https://stackoverflow.com/questions/3426404/create-a-hexadecimal-colour-based-on-a-string-with-javascript
@@ -3356,6 +3528,7 @@ function EventCard({
 					: `${(duration / 15) * (blockHeight) + 0.4}rem`,
 				...style,
 			}}
+			{...props}
 		>
 			<div
 				className="w-1 absolute inset-2 rounded-md"
@@ -3364,7 +3537,7 @@ function EventCard({
 				}}
 			/>
 			<h3
-				className="font-black text-foreground text-pretty"
+				className="font-black text-foreground text-pretty pr-4"
 				/** biome-ignore lint/security/noDangerouslySetInnerHtml: OK, Safe Source */
 				dangerouslySetInnerHTML={{ __html: event.eventName }}
 				style={
@@ -3376,6 +3549,7 @@ function EventCard({
 					} as CSSProperties
 				}
 			/>
+			<div className="absolute top-2 right-2">{icon}</div>
 			<p
 				className="text-xs text-muted-foreground transition-all"
 				/** biome-ignore lint/security/noDangerouslySetInnerHtml: OK, Safe Source */
@@ -3559,11 +3733,21 @@ function GeneratorResults() {
 	// Project State
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
 	const selection = useSelector(store, (s) => s.appState.generator.selection);
+	const selectedCourses = useSelector(store, (s) => s.projectData.courses);
+	const pinnedSections = useSelector(store, (s) => s.appState.generator.pinned);
 	const generatorResults = useSelector(
 		store,
 		(s) => s.appState.generator.generations,
 	);
-	const selectedCourses = useSelector(store, (s) => s.projectData.courses);
+	const results = useMemo(
+		() =>
+			generatorResults.filter((g) =>
+				Object.entries(pinnedSections).every(([k, v]) =>
+					v.every((v) => g[k].includes(v)),
+				),
+			),
+		[generatorResults, pinnedSections],
+	);
 
 	// Other State
 	const { result: coursesDetails } = useAsync(async () => {
@@ -3586,79 +3770,72 @@ function GeneratorResults() {
 					(c) => c?.course_id === course.course_id,
 				);
 				return (
-					generatorResults?.[selection - 1]?.[course.course_id]?.flatMap?.(
-						(section) => {
-							const sectionDetails = courseDetails?.sections.find(
-								(s) => s.section_id === section,
-							);
+					results?.[selection - 1]?.[course.course_id]?.flatMap?.((section) => {
+						const sectionDetails = courseDetails?.sections.find(
+							(s) => s.section_id === section,
+						);
 
-							const repeatedTimeInformation = new Set<string>();
+						const repeatedTimeInformation = new Set<string>();
 
-							return (
-								sectionDetails?.meeting_details.flatMap((m) =>
-									m.days
-										.flatMap((d) => {
-											const key = `${d}${JSON.stringify(m.time)}`;
+						return (
+							sectionDetails?.meeting_details.flatMap((m) =>
+								m.days
+									.flatMap((d) => {
+										const key = `${d}${JSON.stringify(m.time)}`;
 
-											if (repeatedTimeInformation.has(key)) return undefined;
-											repeatedTimeInformation.add(key);
+										if (repeatedTimeInformation.has(key)) return undefined;
+										repeatedTimeInformation.add(key);
 
-											return {
-												dateRanges:
-													sectionDetails?.meeting_details.reduce(
-														(p, mm) => [
-															// biome-ignore lint/performance/noAccumulatingSpread: probably a bad way to implement, but for small datasets, should be negligable?
-															...p,
-															...mm.days
-																.filter(
-																	(dd) =>
-																		dd === d &&
-																		JSON.stringify(mm.time) ===
-																			JSON.stringify(m.time),
-																)
-																.map(() => ({
-																	start: Temporal.PlainDate.from(
-																		mm.date?.start ?? "",
-																	),
-																	end: Temporal.PlainDate.from(
-																		mm.date?.end ?? "",
-																	),
-																})),
-														],
-														[] as {
-															start: Temporal.PlainDate;
-															end: Temporal.PlainDate;
-														}[],
-													) ?? [],
-												dayOfWeek: d,
-												eventName: `${course?.course_id}: ${courseDetails?.course_name}`,
-												description: `Section: ${section} — ${sectionDetails.section_type}`,
-												time: {
-													start: Temporal.PlainTime.from(m.time?.start ?? ""),
-													end: Temporal.PlainTime.from(m.time?.end ?? ""),
-												},
-											} as Item;
-										})
-										.filter((v) => v !== undefined),
-								) ?? []
-							);
-						},
-					) ?? []
+										return {
+											dateRanges:
+												sectionDetails?.meeting_details.reduce(
+													(p, mm) => [
+														// biome-ignore lint/performance/noAccumulatingSpread: probably a bad way to implement, but for small datasets, should be negligable?
+														...p,
+														...mm.days
+															.filter(
+																(dd) =>
+																	dd === d &&
+																	JSON.stringify(mm.time) ===
+																		JSON.stringify(m.time),
+															)
+															.map(() => ({
+																start: Temporal.PlainDate.from(
+																	mm.date?.start ?? "",
+																),
+																end: Temporal.PlainDate.from(
+																	mm.date?.end ?? "",
+																),
+															})),
+													],
+													[] as {
+														start: Temporal.PlainDate;
+														end: Temporal.PlainDate;
+													}[],
+												) ?? [],
+											dayOfWeek: d,
+											eventName: `${course?.course_id}: ${courseDetails?.course_name}`,
+											description: `Section: ${section} — ${sectionDetails.section_type}`,
+											time: {
+												start: Temporal.PlainTime.from(m.time?.start ?? ""),
+												end: Temporal.PlainTime.from(m.time?.end ?? ""),
+											},
+										} as Item;
+									})
+									.filter((v) => v !== undefined),
+							) ?? []
+						);
+					}) ?? []
 				);
 			}),
-		[
-			coursesDetails?.find,
-			selectedCourses?.flatMap,
-			generatorResults,
-			selection,
-		],
+		[coursesDetails?.find, selectedCourses?.flatMap, selection, results],
 	);
 
 	const apply = useCallback(() => {
 		updateStore((s) => ({
 			projectData: {
 				courses: s.projectData.courses.map((c) => {
-					c.sections = generatorResults[selection][c.course_id];
+					c.sections = results[selection][c.course_id];
 					return c;
 				}),
 			},
@@ -3668,7 +3845,7 @@ function GeneratorResults() {
 				},
 			},
 		}));
-	}, [generatorResults, selection]);
+	}, [results, selection]);
 
 	useHotkey("ArrowLeft", () => {
 		updateStore((s) => ({
@@ -3687,7 +3864,7 @@ function GeneratorResults() {
 				generator: {
 					selection: Math.min(
 						s.appState.generator.selection + 1,
-						generatorResults.length,
+						results.length,
 					),
 				},
 			},
@@ -3761,7 +3938,7 @@ function GeneratorResults() {
 					Close <X />
 				</Button>
 			</div>
-			{generatorResults.length === 0 ? (
+			{results.length === 0 ? (
 				<Empty className="flex-1">
 					<EmptyHeader>
 						<EmptyMedia variant="icon">
@@ -3807,16 +3984,16 @@ function GeneratorResults() {
 				<ScrollArea className="flex-1 h-[calc(100cqh-20rem)]">
 					<div className={cn("py-2", previewTab === "list" && "px-2")}>
 						{previewTab === "list" ? (
-							<ListPreview items={items} />
+							<ListPreview items={items} fromGenerator />
 						) : (
-							<WeekPreview items={items} />
+							<WeekPreview items={items} fromGenerator />
 						)}
 					</div>
 				</ScrollArea>
 			)}
 			<div className="flex border-t justify-start items-center p-6 gap-4">
 				<PreviewOptions />
-				{generatorResults.length === 0 ? (
+				{results.length === 0 ? (
 					<div />
 				) : (
 					<>
@@ -3830,7 +4007,7 @@ function GeneratorResults() {
 												selection: Math.max(
 													Math.min(
 														s.appState.generator.selection - 1,
-														generatorResults.length,
+														results.length,
 													),
 													1,
 												),
@@ -3852,7 +4029,7 @@ function GeneratorResults() {
 												selection: Math.max(
 													Math.min(
 														Number(evt.target.value) || 1,
-														generatorResults.length,
+														results.length,
 													),
 													1,
 												),
@@ -3861,7 +4038,7 @@ function GeneratorResults() {
 									})
 								}
 								min={1}
-								max={generatorResults.length}
+								max={results.length}
 							/>
 							<InputGroupButton
 								className="-mr-px border-l-border size-9 rounded-none rounded-r-md hover:bg-border"
@@ -3872,7 +4049,7 @@ function GeneratorResults() {
 												selection: Math.max(
 													Math.min(
 														s.appState.generator.selection + 1,
-														generatorResults.length,
+														results.length,
 													),
 													1,
 												),
@@ -3887,7 +4064,7 @@ function GeneratorResults() {
 						<span className="text-muted-foreground text-xs gap-1 flex items-center -ml-2">
 							<Slash />
 							<span className="font-mono ml-1 w-[3ch] text-right">
-								{generatorResults.length}
+								{results.length}
 							</span>
 						</span>
 					</>
@@ -3897,7 +4074,7 @@ function GeneratorResults() {
 					variant="secondary"
 					className="rounded-lg"
 					onClick={apply}
-					disabled={generatorResults.length === 0}
+					disabled={results.length === 0}
 				>
 					Apply
 					<Kbd className="text-primary! bg-primary/10!">
