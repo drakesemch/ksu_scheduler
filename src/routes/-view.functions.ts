@@ -8,8 +8,9 @@ import type { Course, CourseState, SemesterState } from "@/types/semesters";
 export const store = createStore({
 	projectData: {
 		name: "",
-		semester_id: "",
 		state: "Future",
+		semester_id: "",
+		salina_courses: "Include",
 		order: 0,
 		courses: [],
 	} as ProjectData,

@@ -1,3 +1,4 @@
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { createRootRoute, Outlet } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -22,6 +23,8 @@ function WindowControls() {
 	const [isClose, setIsClose] = useState(false);
 	const [update, setUpdate] = useState(0);
 	const cooldown = useRef(0);
+
+	useHotkey("Mod+W", () => appWindow.close());
 
 	useEffect(() => {
 		setTimeout(() => invoke("window_refocus"), 200);

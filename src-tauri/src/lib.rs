@@ -3,7 +3,7 @@ pub mod structs;
 pub mod utils;
 use crate::state::{BROWSER, COURSE_CATALOG, DOWNLOAD_QUEUE, FPS, PROJECT_STATES, SEMESTERS};
 use crate::structs::courses::CourseCatalog;
-use crate::structs::projects::{Project, ProjectData};
+use crate::structs::projects::{Project, ProjectData, SalinaCourseState};
 use crate::structs::semesters::{DownloadState, SemesterState};
 use crate::utils::browser_actions::{
   cached_semesters, fetch_semesters, open_page, pull_data, select_semester,
@@ -260,6 +260,7 @@ async fn delete_project(app: AppHandle, id: String) {
 #[tauri::command]
 async fn search_courses(
   _app: AppHandle,
+  salina_courses: SalinaCourseState,
   semester_id: String,
   search: String,
 ) -> Result<(String, Arc<Vec<Arc<RwLock<Course>>>>), String> {
@@ -267,12 +268,16 @@ async fn search_courses(
   let Some(catalog) = catalog.get(&semester_id) else {
     return Ok((search, Arc::new(Vec::new())));
   };
-  Ok((search.clone(), catalog.search(search.as_str())))
+  Ok((
+    search.clone(),
+    catalog.search(salina_courses, search.as_str()),
+  ))
 }
 
 #[tauri::command]
 async fn course_details(
   _app: AppHandle,
+  salina_courses: SalinaCourseState,
   semester_id: String,
   course_id: String,
 ) -> Result<Option<Course>, String> {
@@ -290,14 +295,15 @@ async fn course_details(
 #[tauri::command]
 async fn generate_options(
   _app: AppHandle,
+  salina_courses: SalinaCourseState,
   semester_id: String,
   course_ids: Vec<String>,
 ) -> Result<Vec<Vec<(String, String)>>, String> {
   let catalog = COURSE_CATALOG.read().unwrap();
   let Some(catalog) = catalog.get(&semester_id) else {
-    return Ok(Vec::new());
+    return Ok(Vec::with_capacity(0));
   };
-  return Ok(catalog.generate_possibilites(course_ids));
+  return Ok(catalog.generate_possibilites(salina_courses, course_ids));
 }
 
 #[tauri::command]

@@ -1,4 +1,5 @@
 use std::{
+  fmt::Display,
   fs,
   path::Path,
   sync::{Arc, RwLock},
@@ -121,6 +122,7 @@ pub struct ProjectData {
   pub name: String,
   pub semester_id: String,
   pub state: EnrollmentState,
+  pub salina_courses: SalinaCourseState,
   pub courses: Vec<CourseData>,
 }
 
@@ -139,6 +141,7 @@ impl ProjectData {
         .id
         .clone(),
       state: EnrollmentState::Future,
+      salina_courses: SalinaCourseState::Include,
       courses: Vec::new(),
     }
   }
@@ -151,6 +154,23 @@ pub enum EnrollmentState {
   Enrolled,
   Planned,
   Future,
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub enum SalinaCourseState {
+  Include,
+  Exclude,
+  Exclusive,
+}
+
+impl Display for SalinaCourseState {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    return match self {
+      Self::Include => write!(f, "Include"),
+      Self::Exclude => write!(f, "Exclude"),
+      Self::Exclusive => write!(f, "Exclusive"),
+    };
+  }
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

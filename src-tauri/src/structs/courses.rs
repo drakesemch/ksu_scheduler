@@ -11,7 +11,7 @@ use rust_fuzzy_search::fuzzy_compare;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::structs::queued_dict::QueuedDictionary;
+use crate::structs::{projects::SalinaCourseState, queued_dict::QueuedDictionary};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Range<T: PartialOrd> {
@@ -21,10 +21,10 @@ pub struct Range<T: PartialOrd> {
 
 impl<T: PartialOrd> Range<T> {
   pub fn overlaps_with(&self, other: &Self) -> bool {
-    if self.end < other.start || other.end < self.start {
-      return false;
+    if self.start < other.end && other.start < self.end {
+      return true;
     }
-    return true;
+    return false;
   }
 }
 
@@ -644,25 +644,41 @@ impl CourseCatalog {
     courses.insert(course_code.to_string(), course_item.clone());
   }
 
-  pub fn search(&self, s: &str) -> Arc<Vec<Arc<RwLock<Course>>>> {
+  pub fn search(
+    &self,
+    salina_courses: SalinaCourseState,
+    s: &str,
+  ) -> Arc<Vec<Arc<RwLock<Course>>>> {
     let s = &s.trim().to_lowercase();
-    if let Some(results) = self.searches.read().unwrap().get(&s.to_string()) {
+    let key = format!("{}:{}", salina_courses.to_string(), s.to_string());
+    if let Ok(searches) = self.searches.read()
+      && let Some(results) = searches.get(&key)
+    {
       return results.clone();
     }
     if s == "" {
-      let results = self.courses.read().unwrap();
-      let results = results
-        .iter()
-        .take(MAX_RESULTS)
-        .map(|v| v.1.clone())
-        .collect_vec();
+      let courses = self.courses.read().unwrap();
+      let mut results = Vec::with_capacity(MAX_RESULTS);
+      'outer: for (_, course) in courses.iter() {
+        if !(salina_courses == SalinaCourseState::Include
+          || course.read().unwrap().sections.iter().any(|s| {
+            s.department.to_lowercase().contains("salina")
+              == (salina_courses == SalinaCourseState::Exclusive)
+          }))
+        {
+          continue 'outer;
+        }
+        results.push(course.clone());
+        if results.len() > MAX_RESULTS {
+          break;
+        }
+      }
       let results = Arc::new(results);
-      let mut search_cache = self.searches.write().unwrap();
-      search_cache
-        .enqueue(s.to_string(), results.clone())
-        .unwrap();
-      while search_cache.count() > MAX_SEARCH_CACHE {
-        search_cache.dequeue().unwrap();
+      if let Ok(mut search_cache) = self.searches.write() {
+        search_cache.enqueue(key, results.clone()).unwrap();
+        while search_cache.count() > MAX_SEARCH_CACHE {
+          search_cache.dequeue().unwrap();
+        }
       }
       return results;
     }
@@ -672,6 +688,14 @@ impl CourseCatalog {
 
     'outer: for course in courses {
       results.truncate(MAX_RESULTS - 1);
+      if !(salina_courses == SalinaCourseState::Include
+        || course.read().unwrap().sections.iter().any(|s| {
+          s.department.to_lowercase().contains("salina")
+            == (salina_courses == SalinaCourseState::Exclusive)
+        }))
+      {
+        continue 'outer;
+      }
       let course_read = course.read().unwrap();
       let score = self.search_score(&course_read, s);
       for idx in 0..results.len() {
@@ -686,19 +710,17 @@ impl CourseCatalog {
       }
     }
     let results = Arc::new(results.iter().map(|v| v.1.clone()).collect_vec());
-    let mut search_cache = self.searches.write().unwrap();
-    search_cache
-      .enqueue(s.to_string(), results.clone())
-      .unwrap();
-    while search_cache.count() > MAX_SEARCH_CACHE {
-      search_cache.dequeue().unwrap();
+    if let Ok(mut search_cache) = self.searches.write() {
+      search_cache.enqueue(key, results.clone()).unwrap();
+      while search_cache.count() > MAX_SEARCH_CACHE {
+        search_cache.dequeue().unwrap();
+      }
     }
     return results.clone();
   }
 
   fn search_score(&self, c: &Course, s: &str) -> f32 {
-    let ksc_search = s.contains("ksc");
-    let s = s.replace("ksc", "k-state core: ");
+    let s = s.replace("ksc", "k-state core ");
     let s = s.as_str();
     let mut additional_information_score: f32 = 0.0;
 
@@ -706,8 +728,12 @@ impl CourseCatalog {
       additional_information_score += fuzzy_compare(&line, &s.to_lowercase());
     }
 
-    if ksc_search {
-      additional_information_score *= 1000.0;
+    for section in &c.sections {
+      additional_information_score +=
+        fuzzy_compare(&section.class_number.to_string(), &s.to_lowercase()) * 0.4;
+      additional_information_score += fuzzy_compare(&section.department, &s.to_lowercase());
+      additional_information_score +=
+        fuzzy_compare(&section.instructors.join(","), &s.to_lowercase());
     }
 
     let result = fuzzy_compare(&c.course_id.to_lowercase(), &s.to_lowercase()) * 0.7
@@ -717,7 +743,11 @@ impl CourseCatalog {
     return result;
   }
 
-  pub fn generate_possibilites(&self, courses: Vec<String>) -> Vec<Vec<(String, String)>> {
+  pub fn generate_possibilites(
+    &self,
+    salina_courses: SalinaCourseState,
+    courses: Vec<String>,
+  ) -> Vec<Vec<(String, String)>> {
     let mut course_and_section_types: BTreeMap<String, Vec<(String, Vec<MeetingTimes>)>> =
       BTreeMap::new();
 
@@ -730,6 +760,12 @@ impl CourseCatalog {
         .unwrap()
         .sections
       {
+        if !(salina_courses == SalinaCourseState::Include
+          || section.department.to_lowercase().contains("salina")
+            == (salina_courses == SalinaCourseState::Exclusive))
+        {
+          continue;
+        }
         let key = format!("{}:{}", course_id.clone(), section.section_type);
         if !course_and_section_types.contains_key(&key) {
           course_and_section_types.insert(key.clone(), Vec::new());
@@ -752,30 +788,37 @@ impl CourseCatalog {
 
     let possibilites = Arc::new(Mutex::new(Vec::new()));
 
-    let processed_tree = Arc::new(Mutex::new(Vec::new()));
+    let processed_tree: Arc<Mutex<Vec<(String, Vec<MeetingTimes>)>>> =
+      Arc::new(Mutex::new(Vec::new()));
 
     fn possibilites_from_course(
       course_and_section_types: &Arc<Vec<(String, Vec<(String, Vec<MeetingTimes>)>)>>,
-      processed_tree: &Arc<Mutex<Vec<Vec<MeetingTimes>>>>,
+      processed_tree: &Arc<Mutex<Vec<(String, Vec<MeetingTimes>)>>>,
       possibilites: &Arc<Mutex<Vec<Vec<(String, String)>>>>,
       path: &mut Vec<(String, String)>,
       index: usize,
     ) {
       let current_course = course_and_section_types.get(index).unwrap();
       let sections = current_course.clone().1;
+      let mut any_processed = false;
       for (section_id, meeting_times) in sections {
         if processed_tree.lock().unwrap().iter().any(|v| {
-          v.iter()
+          v.1
+            .iter()
             .any(|v| meeting_times.iter().any(|sv| sv.overlaps_with(v)))
         }) {
           continue;
         }
+        any_processed = true;
         let mut path = path.clone();
-        path.push((current_course.clone().0, section_id));
+        path.push((current_course.clone().0, section_id.clone()));
         if index + 1 == course_and_section_types.len() {
           possibilites.lock().unwrap().push(path);
         } else {
-          processed_tree.lock().unwrap().push(meeting_times);
+          processed_tree.lock().unwrap().push((
+            format!("{}:{}", current_course.0, section_id),
+            meeting_times,
+          ));
           possibilites_from_course(
             course_and_section_types,
             processed_tree,
@@ -789,7 +832,7 @@ impl CourseCatalog {
     }
 
     if course_and_section_types.len() == 0 {
-      return possibilites.lock().unwrap().to_owned();
+      return Vec::with_capacity(0);
     } else {
       possibilites_from_course(
         &course_and_section_types,

@@ -134,6 +134,7 @@ import {
 	enrollmentStates,
 	type Generations,
 	type ProjectState,
+	salinaStates,
 } from "@/types/projects";
 import {
 	type Course,
@@ -214,7 +215,9 @@ function HomeComponent() {
 			if (
 				state.projectData.semester_id === prevState.projectData.semester_id &&
 				state.appState.courseSearch.search ===
-					prevState.appState.courseSearch.search
+					prevState.appState.courseSearch.search &&
+				state.projectData.salina_courses ===
+					prevState.projectData.salina_courses
 			)
 				return;
 			prevState = state;
@@ -222,6 +225,7 @@ function HomeComponent() {
 			const search = state.appState.courseSearch.search;
 
 			const call = await invoke<CourseState>("search_courses", {
+				salinaCourses: state.projectData.salina_courses,
 				semesterId: state.projectData.semester_id,
 				search: search,
 			});
@@ -520,6 +524,7 @@ function Sidebar() {
 	);
 	const state = useSelector(store, (s) => s.projectData.state);
 	const selectedSemester = useSelector(store, (s) => s.projectData.semester_id);
+	const salinaState = useSelector(store, (s) => s.projectData.salina_courses);
 
 	return (
 		<>
@@ -719,7 +724,47 @@ function Sidebar() {
 							})()}
 						</Button>
 					</div>
-					<Separator className="mt-2" />
+					<Separator className="my-2" />
+					{/** biome-ignore lint/a11y/noLabelWithoutControl: Select component is control */}
+					<label>
+						<span className="text-xs text-muted-foreground pb-1">Regions</span>
+						<div className="stack">
+							{semesters.length === 0 && <Skeleton className="w-full h-8" />}
+							<Select
+								value={salinaState}
+								items={salinaStates.map((s) => ({
+									label: (
+										<>
+											<s.icon /> {s.label}
+										</>
+									),
+									value: s.id,
+								}))}
+								onValueChange={(v) =>
+									updateStore({
+										projectData: {
+											salina_courses: v as "Include",
+										},
+									})
+								}
+							>
+								<SelectTrigger className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectGroup>
+										{salinaStates.map((s) => (
+											<SelectItem key={s.id} value={s.id}>
+												<div className="flex items-center gap-1.5">
+													<s.icon /> {s.label}
+												</div>
+											</SelectItem>
+										))}
+									</SelectGroup>
+								</SelectContent>
+							</Select>
+						</div>
+					</label>
 				</div>
 			</ScrollArea>
 			<div className="border-t p-2 flex items-center justify-between">
@@ -1391,6 +1436,7 @@ function SectionPreview() {
 	const buttonRefs = useRef<HTMLButtonElement[]>([]);
 
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
+	const salinaCourses = useSelector(store, (s) => s.projectData.salina_courses);
 	const selectedCourses = useSelector(store, (s) => s.projectData.courses);
 
 	// Other State
@@ -1401,6 +1447,7 @@ function SectionPreview() {
 					async (course) =>
 						(
 							await invoke<Course | null>("course_details", {
+								salinaCourses: salinaCourses,
 								semesterId: semesterId,
 								courseId: course.course_id,
 							})
@@ -1414,12 +1461,19 @@ function SectionPreview() {
 
 	const sections = useMemo(
 		() =>
-			course?.sections.sort((a, b) => {
-				const typeCmp = a.section_type.localeCompare(b.section_type);
-				const secCmp = a.section_id.localeCompare(b.section_id);
-				return typeCmp !== 0 ? typeCmp : secCmp;
-			}),
-		[course?.sections],
+			course?.sections
+				.filter(
+					(s) =>
+						salinaCourses === "Include" ||
+						s.department.toLowerCase().includes("salina") ===
+							(salinaCourses === "Exclusive"),
+				)
+				.sort((a, b) => {
+					const typeCmp = a.section_type.localeCompare(b.section_type);
+					const secCmp = a.section_id.localeCompare(b.section_id);
+					return typeCmp !== 0 ? typeCmp : secCmp;
+				}),
+		[course?.sections, salinaCourses],
 	);
 
 	const isSelected = useMemo(
@@ -1479,18 +1533,61 @@ function SectionPreview() {
 						minute: section.time?.start.minute ?? 0,
 					});
 
+					type TemporalRangeApi =
+						| typeof Temporal.PlainDate
+						| typeof Temporal.PlainTime;
+
+					type TemporalInstance<T extends TemporalRangeApi> =
+						T extends typeof Temporal.PlainDate
+							? Temporal.PlainDate
+							: Temporal.PlainTime;
+
+					type Range<V> = { start: V; end: V };
+
+					function overlaps_with<T extends TemporalRangeApi>(
+						api: T,
+						self: Range<TemporalInstance<T>>,
+						other: Range<TemporalInstance<T>>,
+					): boolean {
+						const compare = api.compare as (
+							a: TemporalInstance<T>,
+							b: TemporalInstance<T>,
+						) => -1 | 0 | 1;
+
+						return (
+							compare(self.start, other.end) < 0 &&
+							compare(other.start, self.end) < 0
+						);
+					}
+
 					if (
-						Temporal.PlainDate.compare(meetingEndDate, sectionStartDate) ===
-							-1 ||
-						Temporal.PlainDate.compare(sectionEndDate, meetingStartDate) === -1
+						overlaps_with(
+							Temporal.PlainDate,
+							{
+								start: meetingStartDate,
+								end: meetingEndDate,
+							},
+							{
+								start: sectionStartDate,
+								end: sectionEndDate,
+							},
+						)
 					)
 						continue;
 					if (meeting.days.every((d) => !section.days.includes(d))) continue;
 
 					if (
-						Temporal.PlainTime.compare(meetingEndTime, sectionStartTime) ===
-							-1 ||
-						Temporal.PlainTime.compare(sectionEndTime, meetingStartTime) === -1
+						overlaps_with(
+							Temporal.PlainTime,
+							{
+								start: meetingStartTime,
+								end: meetingEndTime,
+							},
+							{
+								start: sectionStartTime,
+								end: sectionEndTime,
+							},
+						)
 					)
 						continue;
 
@@ -2319,6 +2416,7 @@ function PreviewPanel() {
 	const selection = useSelector(store, (s) => s.appState.previewTabSelection);
 
 	// Project State
+	const salinaCourses = useSelector(store, (s) => s.projectData.salina_courses);
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
 	const selectedCourses = useSelector(store, (s) => s.projectData.courses);
 
@@ -2328,6 +2426,7 @@ function PreviewPanel() {
 			selectedCourses.map(
 				async (course) =>
 					await invoke<Course | null>("course_details", {
+						salinaCourses: salinaCourses,
 						semesterId: semesterId,
 						courseId: course.course_id,
 					}),
@@ -2550,6 +2649,7 @@ function CourseList() {
 }
 
 function CourseItem({ course }: { course: CourseData }) {
+	const salinaCourses = useSelector(store, (s) => s.projectData.salina_courses);
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
 	const [courseDetails, setCourseDetails] = useState<Course | null>(null);
 	const [adjustmentFactor, setAdjustmentFactor] = useState(0);
@@ -2580,6 +2680,7 @@ function CourseItem({ course }: { course: CourseData }) {
 	useEffect(() => {
 		(async () => {
 			const details = await invoke<Course | null>("course_details", {
+				salinaCourses: salinaCourses,
 				semesterId: semesterId,
 				courseId: course.course_id,
 			});
@@ -2597,7 +2698,7 @@ function CourseItem({ course }: { course: CourseData }) {
 			document.body.removeEventListener("keydown", listener);
 			document.body.removeEventListener("keyup", listener);
 		};
-	}, [semesterId, course.course_id]);
+	}, [semesterId, course.course_id, salinaCourses]);
 
 	useEffect(() => {
 		if (adjustmentFactor === 0) return;
@@ -3235,6 +3336,7 @@ function WeekPreview({
 }
 
 function Generator() {
+	const salinaCourses = useSelector(store, (s) => s.projectData.salina_courses);
 	const dialogOpen = useSelector(store, (s) => s.appState.generator.open);
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
 	const courseIds = useSelector(
@@ -3263,6 +3365,7 @@ function Generator() {
 		});
 		(async () => {
 			const results = await invoke<Generations>("generate_options", {
+				salinaCourses,
 				semesterId,
 				courseIds,
 			});
@@ -3297,7 +3400,7 @@ function Generator() {
 				},
 			});
 		})();
-	}, [dialogOpen, semesterId, courseIds]);
+	}, [dialogOpen, semesterId, courseIds, salinaCourses]);
 
 	return (
 		<Dialog open={dialogOpen}>
@@ -3339,6 +3442,7 @@ function GeneratorResults() {
 	// Project State
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
 	const selection = useSelector(store, (s) => s.appState.generator.selection);
+	const salinaCourses = useSelector(store, (s) => s.projectData.salina_courses);
 	const generatorResults = useSelector(
 		store,
 		(s) => s.appState.generator.generations,
@@ -3351,6 +3455,7 @@ function GeneratorResults() {
 			selectedCourses.map(
 				async (course) =>
 					await invoke<Course | null>("course_details", {
+						salinaCourses: salinaCourses,
 						semesterId: semesterId,
 						courseId: course.course_id,
 					}),
@@ -3364,12 +3469,6 @@ function GeneratorResults() {
 				type Item = Parameters<typeof ListPreview>[number]["items"][number];
 				const courseDetails = coursesDetails?.find(
 					(c) => c?.course_id === course.course_id,
-				);
-				console.log(
-					generatorResults,
-					generatorResults?.[selection - 1],
-					selection,
-					generatorResults?.[selection - 1]?.[course.course_id],
 				);
 				return (
 					generatorResults?.[selection - 1]?.[course.course_id]?.flatMap?.(
@@ -3441,6 +3540,22 @@ function GeneratorResults() {
 			selection,
 		],
 	);
+
+	const apply = useCallback(() => {
+		updateStore((s) => ({
+			projectData: {
+				courses: s.projectData.courses.map((c) => {
+					c.sections = generatorResults[selection][c.course_id];
+					return c;
+				}),
+			},
+			appState: {
+				generator: {
+					open: false,
+				},
+			},
+		}));
+	}, [generatorResults, selection]);
 
 	return (
 		<div className="flex-1 w-full h-full max-h-full flex flex-col">
@@ -3590,7 +3705,7 @@ function GeneratorResults() {
 				<span className="text-muted-foreground text-xs gap-1 flex items-center">
 					<Info /> Applying will remove your saved section selections
 				</span>
-				<Button variant="secondary" className="rounded-lg">
+				<Button variant="secondary" className="rounded-lg" onClick={apply}>
 					Apply
 					<Kbd className="text-primary! bg-primary/10!">
 						<CornerDownLeft />

@@ -10,8 +10,9 @@ export interface Project {
 export interface ProjectData {
 	order: number;
 	name: string;
-	semester_id: string;
 	state: EnrollmentState;
+	semester_id: string;
+	salina_courses: "Include" | "Exclude" | "Exclusive";
 	courses: CourseData[];
 }
 
@@ -34,12 +35,33 @@ export type Generations = [string, string][][];
 export type ProjectState = Project[];
 
 import {
+	CheckCheck,
 	CheckCircle,
 	CircleDashedCheck,
 	Clock,
 	ClockFading,
+	GraduationCap,
 	ReceiptText,
+	TowerControl,
 } from "lucide-react";
+
+export const salinaStates = [
+	{
+		id: "Include",
+		icon: CheckCheck,
+		label: "All Regions (incl. salina)",
+	},
+	{
+		id: "Exclude",
+		icon: GraduationCap,
+		label: "K-State Manhattan (excl. salina)",
+	},
+	{
+		id: "Exclusive",
+		icon: TowerControl,
+		label: "K-State Salina (only salina)",
+	},
+];
 
 export const enrollmentStates = [
 	{
