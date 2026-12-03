@@ -28,9 +28,13 @@ export const store = createStore({
 		saved: true,
 		defaultScheduleName: "",
 		sidebarCollapsed: false,
-		previewCollapsed: false,
 		selectionTabSelection: "courses" as "courses" | "generator",
-		previewTabSelection: "list" as "list" | "week",
+		preview: {
+			collapsed: false,
+			selection: "list" as "list" | "week",
+			blockHeight: 2,
+			weekWidth: 32,
+		},
 		courseSearch: {
 			open: false,
 			search: "",
@@ -46,6 +50,7 @@ export const store = createStore({
 		},
 		generator: {
 			open: false,
+			stale: true,
 			generating: true,
 			selection: 1,
 			applied: -1,

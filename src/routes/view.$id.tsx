@@ -26,6 +26,7 @@ import {
 	Dot,
 	Download,
 	Eye,
+	FaceSlightlyFrowning,
 	GraduationCap,
 	GripVertical,
 	Group,
@@ -37,6 +38,8 @@ import {
 	Plus,
 	Save,
 	Search,
+	Settings,
+	Settings2,
 	Shapes,
 	Sigma,
 	Slash,
@@ -44,6 +47,7 @@ import {
 	Square,
 	TextInitial,
 	Trash,
+	Undo,
 	Upload,
 	UserPlus,
 	UserRoundCheck,
@@ -54,6 +58,7 @@ import {
 } from "lucide-react";
 import { Reorder, useDragControls } from "motion/react";
 import {
+	type CSSProperties,
 	Fragment,
 	useCallback,
 	useEffect,
@@ -104,6 +109,7 @@ import { Kbd } from "@/components/ui/kbd";
 import {
 	Popover,
 	PopoverContent,
+	PopoverTitle,
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import {
@@ -122,6 +128,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -154,6 +161,10 @@ function HomeComponent() {
 	const { id: projectId } = useParams({
 		from: "/view/$id",
 	});
+	const selectionTabSelection = useSelector(
+		store,
+		(s) => s.appState.selectionTabSelection,
+	);
 	const [sidebarPanelRef, setSidebarPanelRef] = usePanelCallbackRef();
 	const [previewPanelRef, setPreviewPanelRef] = usePanelCallbackRef();
 
@@ -351,18 +362,28 @@ function HomeComponent() {
 
 	useHotkey("Mod+S", save);
 
-	const openCourseDialog = useCallback(() => {
-		updateStore({
-			appState: {
-				courseSearch: {
-					open: true,
+	const openPrimaryDialog = useCallback(() => {
+		if (selectionTabSelection === "courses") {
+			updateStore({
+				appState: {
+					courseSearch: {
+						open: true,
+					},
 				},
-			},
-		});
-	}, []);
+			});
+		} else {
+			updateStore({
+				appState: {
+					generator: {
+						open: true,
+					},
+				},
+			});
+		}
+	}, [selectionTabSelection]);
 
-	useHotkey("=", openCourseDialog);
-	useHotkey("Shift+=", openCourseDialog);
+	useHotkey("=", openPrimaryDialog);
+	useHotkey("Shift+=", openPrimaryDialog);
 
 	useHotkey("\\", () => {
 		updateStore((s) => ({
@@ -395,11 +416,13 @@ function HomeComponent() {
 	useHotkey("P", () => {
 		updateStore((s) => ({
 			appState: {
-				previewCollapsed: !s.appState.previewCollapsed,
+				preview: {
+					collapsed: !s.appState.preview.collapsed,
+				},
 			},
 		}));
 		if (store.state.refs.previewPanel) {
-			if (!store.state.appState.previewCollapsed) {
+			if (!store.state.appState.preview.collapsed) {
 				store.state.refs.previewPanel[0]?.expand();
 			} else {
 				store.state.refs.previewPanel[0]?.collapse();
@@ -409,8 +432,10 @@ function HomeComponent() {
 	useHotkey("L", () => {
 		updateStore({
 			appState: {
-				previewCollapsed: false,
-				previewTabSelection: "list",
+				preview: {
+					collapsed: false,
+					selection: "list",
+				},
 			},
 		});
 		if (store.state.refs.previewPanel) {
@@ -420,8 +445,10 @@ function HomeComponent() {
 	useHotkey("W", () => {
 		updateStore({
 			appState: {
-				previewCollapsed: false,
-				previewTabSelection: "week",
+				preview: {
+					collapsed: false,
+					selection: "week",
+				},
 			},
 		});
 		if (store.state.refs.previewPanel) {
@@ -435,7 +462,7 @@ function HomeComponent() {
 	);
 	const previewCollapsed = useSelector(
 		store,
-		(s) => s.appState.previewCollapsed,
+		(s) => s.appState.preview.collapsed,
 	);
 
 	return (
@@ -446,6 +473,9 @@ function HomeComponent() {
 					updateStore({
 						appState: {
 							sidebarCollapsed: Object.values(l)[0] <= 10,
+							preview: {
+								collapsed: Object.values(l)[2] <= 10,
+							},
 						},
 					});
 				}}
@@ -467,40 +497,24 @@ function HomeComponent() {
 				</ResizablePanel>
 				<ResizableHandle withHandle />
 				<ResizablePanel
-					minSize={400}
-					className="overflow-hidden gap-2 flex flex-col"
+					id="courses"
+					minSize={360}
+					defaultSize="50%"
+					className={cn("overflow-hidden")}
 				>
-					<ResizablePanelGroup
-						orientation="horizontal"
-						onLayoutChange={(l) =>
-							updateStore({
-								appState: {
-									previewCollapsed: Object.values(l)[1] <= 10,
-								},
-							})
-						}
-					>
-						<ResizablePanel
-							id="courses"
-							minSize={360}
-							defaultSize="50%"
-							className={cn("overflow-hidden")}
-						>
-							<SelectionPanel />
-						</ResizablePanel>
-						<ResizableHandle withHandle />
-						<ResizablePanel
-							id="preview"
-							panelRef={setPreviewPanelRef}
-							minSize={400}
-							defaultSize="50%"
-							collapsible
-							collapsedSize={8}
-							className={cn("overflow-hidden", previewCollapsed && "opacity-0")}
-						>
-							<PreviewPanel />
-						</ResizablePanel>
-					</ResizablePanelGroup>
+					<SelectionPanel />
+				</ResizablePanel>
+				<ResizableHandle withHandle />
+				<ResizablePanel
+					id="preview"
+					panelRef={setPreviewPanelRef}
+					minSize={400}
+					defaultSize="50%"
+					collapsible
+					collapsedSize={8}
+					className={cn("overflow-hidden", previewCollapsed && "opacity-0")}
+				>
+					<PreviewPanel />
 				</ResizablePanel>
 			</ResizablePanelGroup>
 			<Generator />
@@ -893,6 +907,9 @@ function CourseSearch() {
 				courseSearch: {
 					open: false,
 					search: "",
+				},
+				generator: {
+					stale: true,
 				},
 			},
 		}));
@@ -1608,6 +1625,9 @@ function SectionPreview() {
 								quieriedEmpty: true,
 							}
 						: s.appState.courseSearch,
+					generator: {
+						stale: true,
+					},
 				},
 				projectData: {
 					courses: (s.projectData.courses.some(
@@ -2219,6 +2239,7 @@ function SectionPreview() {
 
 function SelectionPanel() {
 	// Project Data
+	const courses = useSelector(store, (s) => s.projectData.courses);
 	const creditHours = useSelector(store, (s) =>
 		s.projectData.courses.reduce((p, c) => p + c.credit_hours, 0),
 	);
@@ -2232,7 +2253,7 @@ function SelectionPanel() {
 	const selection = useSelector(store, (s) => s.appState.selectionTabSelection);
 	const previewCollapsed = useSelector(
 		store,
-		(s) => s.appState.previewCollapsed,
+		(s) => s.appState.preview.collapsed,
 	);
 
 	// Refs
@@ -2395,6 +2416,7 @@ function SelectionPanel() {
 									},
 								})
 							}
+							disabled={courses.length === 0}
 						>
 							Generate <Sparkles />
 						</Button>
@@ -2410,9 +2432,9 @@ function PreviewPanel() {
 	// App State
 	const previewPanelOpen = useSelector(
 		store,
-		(s) => !s.appState.previewCollapsed,
+		(s) => !s.appState.preview.collapsed,
 	);
-	const selection = useSelector(store, (s) => s.appState.previewTabSelection);
+	const selection = useSelector(store, (s) => s.appState.preview.selection);
 
 	// Project State
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
@@ -2505,7 +2527,7 @@ function PreviewPanel() {
 				)}
 				value={selection}
 				onValueChange={(v) =>
-					updateStore({ appState: { previewTabSelection: v } })
+					updateStore({ appState: { preview: { selection: v } } })
 				}
 			>
 				<TabsList variant="underline">
@@ -2562,7 +2584,7 @@ function PreviewPanel() {
 				</TabsPanel>
 				<TabsPanel animated value="week" className="p-0">
 					<ScrollArea className="h-[calc(100vh-8.25rem+1px)]">
-						<div className="flex flex-col gap-1 w-[calc((40ch+0.5rem)*7)]">
+						<div className="flex flex-col gap-1 w-full">
 							<div className="flex flex-col gap-1 p-2 sticky left-0 w-max">
 								<h2 className="text-xl flex items-center gap-1 text-foreground font-bold mt-2">
 									<CalendarClock /> Week View
@@ -2576,7 +2598,8 @@ function PreviewPanel() {
 					</ScrollArea>
 				</TabsPanel>
 			</TabsRoot>
-			<div className="p-2 border-t flex justify-end">
+			<div className="p-2 border-t flex justify-between">
+				<PreviewOptions size="sm" />
 				<Tooltip>
 					<TooltipTrigger
 						render={
@@ -2585,9 +2608,7 @@ function PreviewPanel() {
 							</Button>
 						}
 					/>
-					<TooltipContent side="left">
-						Magically generate schedule
-					</TooltipContent>
+					<TooltipContent side="left">Export to ICS</TooltipContent>
 				</Tooltip>
 			</div>
 		</>
@@ -2611,7 +2632,7 @@ function CourseList() {
 			className="mt-4 grid grid-cols-1 @2xl/content:grid-cols-2 @5xl/content:grid-cols-3 @8xl/content:grid-cols-4 gap-2"
 		>
 			{courses.length === 0 && (
-				<Empty className="h-[calc(100vh-14.5rem)]">
+				<Empty className="h-[calc(100vh-14.5rem)] col-span-10">
 					<EmptyHeader>
 						<EmptyMedia variant="icon">
 							<BookBookmark />
@@ -2760,6 +2781,11 @@ function CourseItem({ course }: { course: CourseData }) {
 								courses: s.projectData.courses.filter(
 									(c) => c.course_id !== course.course_id,
 								),
+							},
+							appState: {
+								generator: {
+									stale: true,
+								},
 							},
 						}));
 					}}
@@ -2938,39 +2964,26 @@ function CourseItem({ course }: { course: CourseData }) {
 	);
 }
 
-function ListPreview({
-	items,
-}: {
-	items: {
-		eventName: string;
-		description?: string;
-		time: {
-			start: Temporal.PlainTime;
-			end: Temporal.PlainTime;
-		};
-		dayOfWeek: DaysOfWeek;
-		dateRanges: {
-			start: Temporal.PlainDate;
-			end: Temporal.PlainDate;
-		}[];
+type Event = {
+	eventName: string;
+	description?: string;
+	time: {
+		start: Temporal.PlainTime;
+		end: Temporal.PlainTime;
+	};
+	dayOfWeek: DaysOfWeek;
+	dateRanges: {
+		start: Temporal.PlainDate;
+		end: Temporal.PlainDate;
 	}[];
-}) {
-	// https://stackoverflow.com/questions/3426404/create-a-hexadecimal-colour-based-on-a-string-with-javascript
-	const stringToColor = useCallback((str: string) => {
-		let hash = 0;
-		str.split("").forEach((char) => {
-			hash = char.charCodeAt(0) + ((hash << 5) - hash);
-		});
-		let colour = "#";
-		for (let i = 0; i < 3; i++) {
-			const value = (hash >> (i * 8)) & 0xff;
-			colour += value.toString(16).padStart(2, "0");
-		}
-		return colour;
-	}, []);
+};
 
-	const BLOCK_HEIGHT = 2; /* 2rem (~8px) for 15m blocks */
+const START_HOUR = 7; // 7am
+const END_HOUR = 21; // 9pm
+const blocks = (END_HOUR - START_HOUR) * 4;
+// 7am - 9pm ==> 14h (56blks)
 
+function ListPreview({ items }: { items: Event[] }) {
 	return (
 		<div className="flex flex-col gap-2 max-w-[80ch] mx-auto w-full">
 			{daysOfWeek.map((dow) => (
@@ -2994,91 +3007,14 @@ function ListPreview({
 							return (
 								<>
 									{i !== 0 && (
-										<div className="text-[0.6rem] text-muted-foreground w-full text-center">
-											{d.time.start
-												.since(a[i - 1].time.end)
-												.toLocaleString("en-US")
-												.replaceAll(", ", " ")}
-										</div>
-									)}
-									<div
-										key={d.eventName}
-										className="bg-background rounded-md shadow px-4 py-2 pl-6 relative @container/card h-30 flex flex-col ml-4"
-										style={{
-											height: `${((d.time.end.hour * 60 + d.time.end.minute - (d.time.start.hour * 60 + d.time.start.minute)) / 15) * BLOCK_HEIGHT}rem`,
-										}}
-									>
-										<div
-											className="w-1 absolute inset-2 rounded-md"
-											style={{
-												background: stringToColor(d.eventName),
-											}}
+										<EventSeparator
+											a={a[i - 1]}
+											b={d}
+											toScale="reduced"
+											forceMinSize
 										/>
-										<h3 className="font-black truncate text-foreground">
-											{d.eventName}
-										</h3>
-										<p className="text-xs text-muted-foreground">
-											{d.description}
-										</p>
-										<div className="flex flex-col gap-1 items-start justify-between mt-auto">
-											<span className="@sm/card:flex text-xs text-muted-foreground hidden items-center gap-0.5">
-												{d.dateRanges.map((r, i) => {
-													const startDate = new Date(
-														r.start.year ?? 0,
-														(r.start.month ?? 0) - 1,
-														r.start.day,
-													).toLocaleDateString("en-US", {
-														day: "numeric",
-														month: "short",
-													});
-													const endDate = new Date(
-														r.end.year ?? 0,
-														(r.end.month ?? 0) - 1,
-														r.end.day,
-													).toLocaleDateString("en-US", {
-														day: "numeric",
-														month: "short",
-													});
-
-													return (
-														<>
-															{i !== 0 && <Dot />}
-															{startDate !== endDate
-																? `${startDate} – ${endDate}`
-																: new Date(
-																		r.start.year ?? 0,
-																		(r.start.month ?? 0) - 1,
-																		r.start.day,
-																	).toLocaleDateString("en-US", {
-																		day: "numeric",
-																		month: "short",
-																		weekday: "short",
-																	})}{" "}
-														</>
-													);
-												})}
-											</span>
-											<span className="text-xs font-black text-foreground">
-												{d.time.start.toLocaleString("en-US", {
-													hour: "2-digit",
-													minute: "2-digit",
-													hour12: true,
-												})}
-												{" – "}
-												{d.time.end.toLocaleString("en-US", {
-													hour: "2-digit",
-													minute: "2-digit",
-													hour12: true,
-												})}{" "}
-												(
-												{d.time.end
-													.since(d.time.start)
-													.toLocaleString("en-US")
-													.replaceAll(", ", " ")}
-												)
-											</span>
-										</div>
-									</div>
+									)}
+									<EventCard event={d} />
 								</>
 							);
 						})}
@@ -3088,49 +3024,21 @@ function ListPreview({
 	);
 }
 
-function WeekPreview({
-	items,
-}: {
-	items: {
-		eventName: string;
-		description?: string;
-		time: {
-			start: Temporal.PlainTime;
-			end: Temporal.PlainTime;
-		};
-		dayOfWeek: DaysOfWeek;
-		dateRanges: {
-			start: Temporal.PlainDate;
-			end: Temporal.PlainDate;
-		}[];
-	}[];
-}) {
-	// https://stackoverflow.com/questions/3426404/create-a-hexadecimal-colour-based-on-a-string-with-javascript
-	const stringToColor = useCallback((str: string) => {
-		let hash = 0;
-		str.split("").forEach((char) => {
-			hash = char.charCodeAt(0) + ((hash << 5) - hash);
-		});
-		let colour = "#";
-		for (let i = 0; i < 3; i++) {
-			const value = (hash >> (i * 8)) & 0xff;
-			colour += value.toString(16).padStart(2, "0");
-		}
-		return colour;
-	}, []);
-
-	const BLOCK_HEIGHT = 2; /* 2rem (~8px) for 15m blocks */
-	const START_HOUR = 7; // 7am
-	const END_HOUR = 21; // 9pm
-	const blocks = (END_HOUR - START_HOUR) * 4;
-	// 7am - 9pm ==> 14h (56blks)
+function WeekPreview({ items }: { items: Event[] }) {
+	const blockHeight = useSelector(store, (s) => s.appState.preview.blockHeight);
+	const width = useSelector(store, (s) => s.appState.preview.weekWidth);
 
 	return (
-		<div className="relative flex @container/view w-[calc((40ch+0.5rem)*7)]">
+		<div
+			className="relative flex @container/view"
+			style={{
+				width: `calc((${width}ch + 0.5rem) * 7)`,
+			}}
+		>
 			<div
-				className="sticky left-4 mt-12 w-[12ch] bg-background z-8 rounded-md shadow py-2 mr-4 ml-4"
+				className="sticky left-4 mt-12 w-[12ch] bg-background z-8 rounded-md shadow py-2 mr-4 ml-4 shrink-0"
 				style={{
-					height: `${((END_HOUR - START_HOUR) * 4 + 1.25) * BLOCK_HEIGHT}rem`,
+					height: `${((END_HOUR - START_HOUR) * 4 + 1.25) * blockHeight + 1}rem`,
 				}}
 			>
 				<div className="relative w-full">
@@ -3143,21 +3051,23 @@ function WeekPreview({
 								i % 4 === 0 && "text-foreground/50 text-xs border-t",
 							)}
 							style={{
-								top: `${i * BLOCK_HEIGHT}rem`,
+								top: `${i * blockHeight}rem`,
 							}}
 						>
-							{Temporal.PlainTime.from({
-								hour: START_HOUR,
-								minute: 0,
-							})
-								.add({
-									minutes: 15 * i,
-								})
-								.toLocaleString("en-US", {
-									hour: "2-digit",
-									minute: "2-digit",
-									hour12: true,
-								})}
+							{blockHeight >= 1.5 || i % 2 === 0
+								? Temporal.PlainTime.from({
+										hour: START_HOUR,
+										minute: 0,
+									})
+										.add({
+											minutes: 15 * i,
+										})
+										.toLocaleString("en-US", {
+											hour: "2-digit",
+											minute: "2-digit",
+											hour12: true,
+										})
+								: null}
 						</div>
 					))}
 				</div>
@@ -3165,7 +3075,7 @@ function WeekPreview({
 			<div
 				className="absolute left-0 mt-14 w-full"
 				style={{
-					height: `${((END_HOUR - START_HOUR) * 4 + 1.5) * BLOCK_HEIGHT}rem`,
+					height: `${((END_HOUR - START_HOUR) * 4 + 1.5) * blockHeight + 1}rem`,
 				}}
 			>
 				<div className="relative w-full">
@@ -3178,7 +3088,7 @@ function WeekPreview({
 								i % 4 === 0 && "bg-foreground/20",
 							)}
 							style={{
-								top: `${i * BLOCK_HEIGHT}rem`,
+								top: `${i * blockHeight}rem`,
 							}}
 						/>
 					))}
@@ -3187,9 +3097,10 @@ function WeekPreview({
 			{daysOfWeek.map((dow, di, arr) => (
 				<div
 					key={dow}
-					className="flex flex-col h-full w-[40ch]"
+					className="flex flex-col h-full"
 					style={{
-						height: `${((END_HOUR - START_HOUR) * 4 + 1.5) * BLOCK_HEIGHT}rem`,
+						width: `calc((${width}ch + 0.5rem) * 7)`,
+						height: `${((END_HOUR - START_HOUR) * 4 + 1.5) * blockHeight}rem`,
 					}}
 				>
 					<h2
@@ -3211,121 +3122,331 @@ function WeekPreview({
 								return (
 									<>
 										{i !== 0 && (
-											<div
-												className={cn(
-													"absolute flex justify-around items-center text-center w-full text-[0.6rem] flex-col py-4",
-													d.time.start
-														.since(a[i - 1].time.end)
-														.total("minutes") <= 15 && "py-0",
-												)}
-												style={{
-													top: `${((a[i - 1].time.end.hour * 60 + a[i - 1].time.end.minute - START_HOUR * 60) / 15) * BLOCK_HEIGHT - 0.2}rem`,
-													height: `${((d.time.start.hour * 60 + d.time.start.minute - (a[i - 1].time.end.hour * 60 + a[i - 1].time.end.minute)) / 15) * BLOCK_HEIGHT + 0.4}rem`,
-												}}
-											>
-												{Array.from({
-													length: Math.floor(
-														d.time.start
-															.since(a[i - 1].time.end)
-															.total("minutes") / 10,
-													),
-												}).map((_, i) => (
-													// biome-ignore lint/suspicious/noArrayIndexKey: only available key
-													<Dot key={i} className="text-foreground/20" />
-												))}
-												{d.time.start
-													.since(a[i - 1].time.end)
-													.toLocaleString("en-US")
-													.replaceAll(", ", " ")}
-												{Array.from({
-													length: Math.floor(
-														d.time.start
-															.since(a[i - 1].time.end)
-															.total("minutes") / 10,
-													),
-												}).map((_, i) => (
-													// biome-ignore lint/suspicious/noArrayIndexKey: only available key
-													<Dot key={i} className="text-foreground/20" />
-												))}
-											</div>
+											<EventSeparator a={a[i - 1]} b={d} positioned toScale />
 										)}
-
-										<div
-											key={d.eventName}
-											className="absolute bg-background rounded-md shadow px-4 py-2 pl-6 w-full flex flex-col"
-											style={{
-												top: `${((d.time.start.hour * 60 + d.time.start.minute - START_HOUR * 60) / 15) * BLOCK_HEIGHT - 0.2}rem`,
-												height: `${((d.time.end.hour * 60 + d.time.end.minute - (d.time.start.hour * 60 + d.time.start.minute)) / 15) * BLOCK_HEIGHT + 0.4}rem`,
-											}}
-										>
-											<div
-												className="w-1 absolute inset-2 rounded-md"
-												style={{
-													background: stringToColor(d.eventName),
-												}}
-											/>
-											<h3 className="font-black truncate text-foreground">
-												{d.eventName}
-											</h3>
-											<p className="text-xs text-muted-foreground">
-												{d.description}
-											</p>
-											<div className="flex flex-col items-start justify-between mt-auto gap-1">
-												<span className="text-xs text-muted-foreground flex flex-col items-start">
-													{d.dateRanges.map((r) => {
-														const startDate = new Date(
-															r.start.year ?? 0,
-															(r.start.month ?? 0) - 1,
-															r.start.day,
-														).toLocaleDateString("en-US", {
-															day: "numeric",
-															month: "short",
-														});
-														const endDate = new Date(
-															r.end.year ?? 0,
-															(r.end.month ?? 0) - 1,
-															r.end.day,
-														).toLocaleDateString("en-US", {
-															day: "numeric",
-															month: "short",
-														});
-
-														return (
-															<span key={JSON.stringify(r.start)}>
-																{startDate !== endDate
-																	? `${startDate} – ${endDate}`
-																	: startDate}
-															</span>
-														);
-													})}
-												</span>
-												<span className="text-xs font-black text-foreground">
-													{d.time.start.toLocaleString("en-US", {
-														hour: "2-digit",
-														minute: "2-digit",
-														hour12: true,
-													})}
-													{" – "}
-													{d.time.end.toLocaleString("en-US", {
-														hour: "2-digit",
-														minute: "2-digit",
-														hour12: true,
-													})}{" "}
-													(
-													{d.time.end
-														.since(d.time.start)
-														.toLocaleString("en-US")
-														.replaceAll(", ", " ")}
-													)
-												</span>
-											</div>
-										</div>
+										<EventCard event={d} className="absolute" positioned />
 									</>
 								);
 							})}
 					</div>
 				</div>
 			))}
+		</div>
+	);
+}
+
+function PreviewOptions({ size = "default" }: { size?: "sm" | "default" }) {
+	const blockHeight = useSelector(store, (s) => s.appState.preview.blockHeight);
+	const weekWidth = useSelector(store, (s) => s.appState.preview.weekWidth);
+
+	return (
+		<Popover>
+			<PopoverTrigger>
+				<Button variant="outline" size={size}>
+					<Settings /> View Options
+				</Button>
+			</PopoverTrigger>
+			<PopoverContent align="start" className="w-[40ch]">
+				<PopoverTitle className="flex gap-2 items-center font-black">
+					<Settings /> View Options
+				</PopoverTitle>
+				{/** biome-ignore lint/a11y/noLabelWithoutControl: ok, Slider is input */}
+				<label className="flex gap-2 items-center">
+					<span className="w-[12ch]">Event Height</span>
+					<Slider
+						className="flex-1"
+						value={blockHeight}
+						min={1}
+						step={0.001}
+						max={6}
+						onValueChange={(v) =>
+							updateStore({
+								appState: {
+									preview: {
+										blockHeight: v as number,
+									},
+								},
+							})
+						}
+					/>
+					<span className="font-mono text-xs w-[4ch] text-right text-muted-foreground">
+						{Math.round(blockHeight)}
+					</span>
+					<Button
+						variant="ghost"
+						size="icon-xs"
+						onClick={() =>
+							updateStore({
+								appState: {
+									preview: {
+										blockHeight: 2,
+									},
+								},
+							})
+						}
+					>
+						<Undo />
+					</Button>
+				</label>
+				{/** biome-ignore lint/a11y/noLabelWithoutControl: ok, Slider is input */}
+				<label className="flex gap-2 items-center">
+					<span className="w-[12ch]">Week Width</span>
+					<Slider
+						className="flex-1"
+						value={weekWidth}
+						onValueChange={(v) =>
+							updateStore({
+								appState: {
+									preview: {
+										weekWidth: v as number,
+									},
+								},
+							})
+						}
+						min={22}
+						step={0.001}
+						max={60}
+					/>
+					<span className="font-mono text-xs w-[4ch] text-right text-muted-foreground">
+						{Math.round(weekWidth)}
+					</span>
+					<Button
+						variant="ghost"
+						size="icon-xs"
+						onClick={() =>
+							updateStore({
+								appState: {
+									preview: {
+										weekWidth: 32,
+									},
+								},
+							})
+						}
+					>
+						<Undo />
+					</Button>
+				</label>
+			</PopoverContent>
+		</Popover>
+	);
+}
+
+function EventSeparator({
+	a,
+	b,
+	positioned = false,
+	toScale = false,
+	forceMinSize = false,
+	className,
+	style,
+}: {
+	a: Event;
+	b: Event;
+	positioned?: boolean;
+	toScale?: boolean | "reduced";
+	forceMinSize?: boolean;
+	className?: string;
+	style?: CSSProperties;
+}) {
+	const blockHeight = useSelector(
+		store,
+		(s) => s.appState.preview.blockHeight * (toScale === true ? 1 : 0.3),
+	);
+
+	return (
+		<div
+			className={cn(
+				"relative flex justify-around items-center text-center w-full text-[0.6rem] flex-col",
+				positioned && "absolute",
+				!forceMinSize &&
+					toScale &&
+					b.time.start.since(a.time.end).total("minutes") * blockHeight <= 20 &&
+					"opacity-0",
+				forceMinSize && "min-h-[0.6rem]",
+				className,
+			)}
+			style={{
+				top: positioned
+					? `${((a.time.end.hour * 60 + a.time.end.minute - START_HOUR * 60) / 15) * blockHeight - 0.2}rem`
+					: undefined,
+				height: !toScale
+					? "1rem"
+					: `${((b.time.start.hour * 60 + b.time.start.minute - (a.time.end.hour * 60 + a.time.end.minute)) / 15) * blockHeight + 0.4}rem`,
+				...style,
+			}}
+		>
+			{Array.from({
+				length: Math.floor(
+					(blockHeight * b.time.start.since(a.time.end).total("minutes")) / 30,
+				),
+			}).map((_, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: only available key
+				<Dot key={i} className="text-foreground/20 text-base" />
+			))}
+			{b.time.start
+				.since(a.time.end)
+				.toLocaleString("en-US")
+				.replaceAll(", ", " ")}
+			{Array.from({
+				length: Math.floor(
+					(blockHeight * b.time.start.since(a.time.end).total("minutes")) / 30,
+				),
+			}).map((_, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: only available key
+				<Dot key={i} className="text-foreground/20 text-base" />
+			))}
+		</div>
+	);
+}
+
+function EventCard({
+	event,
+	positioned = false,
+	toScale = true,
+	forceMinSize = false,
+	className,
+	style,
+}: {
+	event: Event;
+	positioned?: boolean;
+	toScale?: boolean;
+	forceMinSize?: boolean;
+	className?: string;
+	style?: CSSProperties;
+}) {
+	const blockHeight = useSelector(store, (s) => s.appState.preview.blockHeight);
+
+	// https://stackoverflow.com/questions/3426404/create-a-hexadecimal-colour-based-on-a-string-with-javascript
+	const stringToColor = useCallback((str: string) => {
+		let hash = 0;
+		str.split("").forEach((char) => {
+			hash = char.charCodeAt(0) + ((hash << 5) - hash);
+		});
+		let colour = "#";
+		for (let i = 0; i < 3; i++) {
+			const value = (hash >> (i * 8)) & 0xff;
+			colour += value.toString(16).padStart(2, "0");
+		}
+		return colour;
+	}, []);
+
+	const duration = useMemo(
+		() =>
+			event.time.end.hour * 60 +
+			event.time.end.minute -
+			(event.time.start.hour * 60 + event.time.start.minute),
+		[event],
+	);
+
+	return (
+		<div
+			key={event.eventName}
+			className={cn(
+				"relative bg-background rounded-md shadow px-4 py-2 pl-6 w-full flex flex-col",
+				positioned && "absolute",
+				forceMinSize && "min-h-40",
+				className,
+			)}
+			style={{
+				top: positioned
+					? `${((event.time.start.hour * 60 + event.time.start.minute - START_HOUR * 60) / 15) * blockHeight - 0.2}rem`
+					: undefined,
+				height: !toScale
+					? "4rem"
+					: `${(duration / 15) * (blockHeight) + 0.4}rem`,
+				...style,
+			}}
+		>
+			<div
+				className="w-1 absolute inset-2 rounded-md"
+				style={{
+					background: stringToColor(event.eventName),
+				}}
+			/>
+			<h3
+				className="font-black text-foreground text-pretty"
+				/** biome-ignore lint/security/noDangerouslySetInnerHtml: OK, Safe Source */
+				dangerouslySetInnerHTML={{ __html: event.eventName }}
+				style={
+					{
+						overflow: "hidden",
+						display: "-webkit-box",
+						WebkitBoxOrient: "vertical",
+						WebkitLineClamp: (duration / 15) * blockHeight < 7 ? 1 : 2,
+					} as CSSProperties
+				}
+			/>
+			<p
+				className="text-xs text-muted-foreground transition-all"
+				/** biome-ignore lint/security/noDangerouslySetInnerHtml: OK, Safe Source */
+				dangerouslySetInnerHTML={{
+					__html: event.description ?? "",
+				}}
+				style={{
+					...(forceMinSize || !toScale || (duration / 15) * blockHeight <= 5
+						? { opacity: 0, marginBottom: "-1rem" }
+						: {}),
+				}}
+			/>
+			<div className="flex flex-col items-start justify-between mt-auto gap-1">
+				<span
+					className="text-xs text-muted-foreground flex items-start gap-0.5 transition-all"
+					style={{
+						...(forceMinSize || !toScale || (duration / 15) * blockHeight <= 6
+							? { opacity: 0, marginTop: "-1rem" }
+							: {}),
+					}}
+				>
+					{event.dateRanges.map((r, i) => {
+						const startDate = new Date(
+							r.start.year ?? 0,
+							(r.start.month ?? 0) - 1,
+							r.start.day,
+						).toLocaleDateString("en-US", {
+							day: "numeric",
+							month: "short",
+						});
+						const endDate = new Date(
+							r.end.year ?? 0,
+							(r.end.month ?? 0) - 1,
+							r.end.day,
+						).toLocaleDateString("en-US", {
+							day: "numeric",
+							month: "short",
+						});
+
+						return (
+							<Fragment key={JSON.stringify(r.start)}>
+								{i !== 0 && <Dot />}
+								<span>
+									{startDate !== endDate
+										? `${startDate} – ${endDate}`
+										: startDate}
+								</span>
+							</Fragment>
+						);
+					})}
+				</span>
+				<span className="text-xs font-black text-foreground truncate w-full min-w-0">
+					{event.time.start.toLocaleString("en-US", {
+						hour: "2-digit",
+						minute: "2-digit",
+						hour12: true,
+					})}
+					{" – "}
+					{event.time.end.toLocaleString("en-US", {
+						hour: "2-digit",
+						minute: "2-digit",
+						hour12: true,
+					})}{" "}
+					(
+					{event.time.end
+						.since(event.time.start)
+						.toLocaleString("en-US")
+						.replaceAll(", ", " ")}
+					)
+				</span>
+			</div>
 		</div>
 	);
 }
@@ -3342,6 +3463,7 @@ function Generator() {
 				a.length === b.length && a.every((id, i) => id === b[i]),
 		},
 	);
+	const isStale = useSelector(store, (s) => s.appState.generator.stale);
 
 	const isGenerating = useSelector(
 		store,
@@ -3351,6 +3473,17 @@ function Generator() {
 	useEffect(() => {
 		if (!dialogOpen) return;
 
+		if (!isStale) {
+			updateStore({
+				appState: {
+					generator: {
+						generating: false,
+					},
+				},
+			});
+			return;
+		}
+
 		updateStore({
 			appState: {
 				generator: {
@@ -3359,28 +3492,17 @@ function Generator() {
 			},
 		});
 		(async () => {
+			await new Promise((res) => setTimeout(res, 100));
 			const results = await invoke<Generations>("generate_options", {
 				salinaCourses,
 				semesterId,
 				courseIds,
 			});
-			console.log(
-				"results",
-				results.map((v) =>
-					v.reduce(
-						(l, [k, v]) => {
-							l[k] ??= [] as string[];
-							l[k].push(v);
-							return l;
-						},
-						{} as Record<string, string[]>,
-					),
-				),
-			);
 			updateStore({
 				appState: {
 					generator: {
 						generating: false,
+						selection: 1,
 						generations: results.map((v) =>
 							v.reduce(
 								(l, [k, v]) => {
@@ -3395,7 +3517,7 @@ function Generator() {
 				},
 			});
 		})();
-	}, [dialogOpen, semesterId, courseIds, salinaCourses]);
+	}, [dialogOpen, semesterId, courseIds, salinaCourses, isStale]);
 
 	return (
 		<Dialog open={dialogOpen}>
@@ -3412,7 +3534,7 @@ function Generator() {
 							Generating Plausible schedules...
 						</div>
 						<Button
-							variant="destructive"
+							variant="secondary"
 							className="absolute top-4 right-4"
 							onClick={() =>
 								updateStore({
@@ -3420,7 +3542,7 @@ function Generator() {
 								})
 							}
 						>
-							Abort <Ban />
+							Close <X />
 						</Button>
 					</>
 				) : (
@@ -3432,7 +3554,7 @@ function Generator() {
 }
 
 function GeneratorResults() {
-	const previewTab = useSelector(store, (s) => s.appState.previewTabSelection);
+	const previewTab = useSelector(store, (s) => s.appState.preview.selection);
 
 	// Project State
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
@@ -3469,8 +3591,6 @@ function GeneratorResults() {
 							const sectionDetails = courseDetails?.sections.find(
 								(s) => s.section_id === section,
 							);
-
-							console.log("section", section, sectionDetails);
 
 							const repeatedTimeInformation = new Set<string>();
 
@@ -3550,16 +3670,44 @@ function GeneratorResults() {
 		}));
 	}, [generatorResults, selection]);
 
+	useHotkey("ArrowLeft", () => {
+		updateStore((s) => ({
+			appState: {
+				generator: {
+					selection: Math.max(1, s.appState.generator.selection - 1),
+				},
+			},
+		}));
+	});
+
+	useHotkey("ArrowRight", () => {
+		console.log("right");
+		updateStore((s) => ({
+			appState: {
+				generator: {
+					selection: Math.min(
+						s.appState.generator.selection + 1,
+						generatorResults.length,
+					),
+				},
+			},
+		}));
+	});
+
+	useHotkey("Enter", apply);
+
 	return (
 		<div className="flex-1 w-full h-full max-h-full flex flex-col">
 			<div className="flex items-center justify-start border-b p-6 gap-4">
-				<h1 className="font-black">Schedule Generator</h1>
+				<h1 className="font-black text-lg flex items-center gap-2">
+					<Sparkles /> Schedule Generator
+				</h1>
 				<div className="ml-auto" />
 				<TabsRoot
 					className="shrink-0 w-[20ch] overflow-hidden"
 					value={previewTab}
 					onValueChange={(v) =>
-						updateStore({ appState: { previewTabSelection: v } })
+						updateStore({ appState: { preview: { selection: v } } })
 					}
 				>
 					<TabsList variant="pill">
@@ -3570,7 +3718,7 @@ function GeneratorResults() {
 							<Tooltip>
 								<TooltipTrigger
 									render={
-										<span className="flex items-center gap-1">
+										<span className="flex items-center gap-1 h-8">
 											<List />
 											<span data-label>List View</span>
 										</span>
@@ -3588,7 +3736,7 @@ function GeneratorResults() {
 							<Tooltip>
 								<TooltipTrigger
 									render={
-										<span className="flex items-center gap-1">
+										<span className="flex items-center gap-1 h-8">
 											<CalendarClock />
 											<span data-label>Week View</span>
 										</span>
@@ -3603,102 +3751,154 @@ function GeneratorResults() {
 					</TabsList>
 				</TabsRoot>
 				<Button
-					variant="destructive"
+					variant="secondary"
 					onClick={() =>
 						updateStore({
 							appState: { generator: { open: false } },
 						})
 					}
 				>
-					Abort <Ban />
+					Close <X />
 				</Button>
 			</div>
-			<ScrollArea className="flex-1 h-[calc(100cqh-20rem)]">
-				<div className={cn("py-2", previewTab === "list" && "px-2")}>
-					{previewTab === "list" ? (
-						<ListPreview items={items} />
-					) : (
-						<WeekPreview items={items} />
-					)}
-				</div>
-			</ScrollArea>
+			{generatorResults.length === 0 ? (
+				<Empty className="flex-1">
+					<EmptyHeader>
+						<EmptyMedia variant="icon">
+							<FaceSlightlyFrowning />
+						</EmptyMedia>
+						<EmptyTitle>Schedule was unable to be generated</EmptyTitle>
+						<EmptyDescription>
+							Given your criteria, a schedule was not able to be generated
+						</EmptyDescription>
+					</EmptyHeader>
+					<EmptyContent className="flex-row justify-center gap-2">
+						<Button
+							variant="secondary"
+							onClick={() =>
+								updateStore({
+									appState: {
+										selectionTabSelection: "courses",
+										generator: {
+											open: false,
+										},
+									},
+								})
+							}
+						>
+							<BookBookmark /> Change Courses
+						</Button>
+						<Button
+							onClick={() =>
+								updateStore({
+									appState: {
+										generator: {
+											open: false,
+										},
+									},
+								})
+							}
+						>
+							<Settings2 /> Change Criteria
+						</Button>
+					</EmptyContent>
+				</Empty>
+			) : (
+				<ScrollArea className="flex-1 h-[calc(100cqh-20rem)]">
+					<div className={cn("py-2", previewTab === "list" && "px-2")}>
+						{previewTab === "list" ? (
+							<ListPreview items={items} />
+						) : (
+							<WeekPreview items={items} />
+						)}
+					</div>
+				</ScrollArea>
+			)}
 			<div className="flex border-t justify-start items-center p-6 gap-4">
-				<InputGroup className="w-27 h-9 ml-[-0.5px]">
-					<InputGroupButton
-						className="-ml-px border-r-border size-9 rounded-none rounded-l-md hover:bg-border"
-						onClick={() =>
-							updateStore((s) => ({
-								appState: {
-									generator: {
-										selection: Math.max(
-											Math.min(
-												s.appState.generator.selection - 1,
-												generatorResults.length,
-											),
-											1,
-										),
-									},
-								},
-							}))
-						}
-					>
-						<ChevronLeft />
-					</InputGroupButton>
-					<InputGroupInput
-						type="number"
-						value={selection}
-						className="input font-mono text-center text-foreground h-9"
-						onChange={(evt) =>
-							updateStore({
-								appState: {
-									generator: {
-										selection: Math.max(
-											Math.min(
-												Number(evt.target.value) || 1,
-												generatorResults.length,
-											),
-											1,
-										),
-									},
-								},
-							})
-						}
-						min={1}
-						max={generatorResults.length}
-					/>
-					<InputGroupButton
-						className="-mr-px border-l-border size-9 rounded-none rounded-r-md hover:bg-border"
-						onClick={() =>
-							updateStore((s) => ({
-								appState: {
-									generator: {
-										selection: Math.max(
-											Math.min(
-												s.appState.generator.selection + 1,
-												generatorResults.length,
-											),
-											1,
-										),
-									},
-								},
-							}))
-						}
-					>
-						<ChevronRight />
-					</InputGroupButton>
-				</InputGroup>
-				<span className="text-muted-foreground text-xs gap-1 flex items-center -ml-2">
-					<Slash />
-					<span className="font-mono ml-1 w-[3ch] text-right">
-						{generatorResults.length}
-					</span>
-					{/* <Spinner /> */}
-				</span>
+				<PreviewOptions />
+				{generatorResults.length === 0 ? (
+					<div />
+				) : (
+					<>
+						<InputGroup className="w-34 h-9 ml-[-0.5px]">
+							<InputGroupButton
+								className="-ml-px border-r-border size-9 rounded-none rounded-l-md hover:bg-border"
+								onClick={() =>
+									updateStore((s) => ({
+										appState: {
+											generator: {
+												selection: Math.max(
+													Math.min(
+														s.appState.generator.selection - 1,
+														generatorResults.length,
+													),
+													1,
+												),
+											},
+										},
+									}))
+								}
+							>
+								<ChevronLeft />
+							</InputGroupButton>
+							<InputGroupInput
+								type="number"
+								value={selection}
+								className="input font-mono text-foreground h-9 text-right"
+								onChange={(evt) =>
+									updateStore({
+										appState: {
+											generator: {
+												selection: Math.max(
+													Math.min(
+														Number(evt.target.value) || 1,
+														generatorResults.length,
+													),
+													1,
+												),
+											},
+										},
+									})
+								}
+								min={1}
+								max={generatorResults.length}
+							/>
+							<InputGroupButton
+								className="-mr-px border-l-border size-9 rounded-none rounded-r-md hover:bg-border"
+								onClick={() =>
+									updateStore((s) => ({
+										appState: {
+											generator: {
+												selection: Math.max(
+													Math.min(
+														s.appState.generator.selection + 1,
+														generatorResults.length,
+													),
+													1,
+												),
+											},
+										},
+									}))
+								}
+							>
+								<ChevronRight />
+							</InputGroupButton>
+						</InputGroup>
+						<span className="text-muted-foreground text-xs gap-1 flex items-center -ml-2">
+							<Slash />
+							<span className="font-mono ml-1 w-[3ch] text-right">
+								{generatorResults.length}
+							</span>
+						</span>
+					</>
+				)}
 				<div className="ml-auto" />
-				<span className="text-muted-foreground text-xs gap-1 flex items-center">
-					<Info /> Applying will remove your saved section selections
-				</span>
-				<Button variant="secondary" className="rounded-lg" onClick={apply}>
+				<Button
+					variant="secondary"
+					className="rounded-lg"
+					onClick={apply}
+					disabled={generatorResults.length === 0}
+				>
 					Apply
 					<Kbd className="text-primary! bg-primary/10!">
 						<CornerDownLeft />
