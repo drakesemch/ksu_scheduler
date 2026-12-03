@@ -1447,7 +1447,6 @@ function SectionPreview() {
 					async (course) =>
 						(
 							await invoke<Course | null>("course_details", {
-								salinaCourses: salinaCourses,
 								semesterId: semesterId,
 								courseId: course.course_id,
 							})
@@ -1712,7 +1711,7 @@ function SectionPreview() {
 									updateStore({
 										appState: {
 											sectionSearch: {
-												selection: (course?.sections.length ?? 0) - 1,
+												selection: (sections?.length ?? 0) - 1,
 											},
 										},
 									});
@@ -1724,8 +1723,8 @@ function SectionPreview() {
 												selection:
 													(s.appState.sectionSearch.selection -
 														1 +
-														(course?.sections.length ?? 0)) %
-													(course?.sections.length ?? 0),
+														(sections?.length ?? 0)) %
+													(sections?.length ?? 0),
 											},
 										},
 									}));
@@ -1737,8 +1736,8 @@ function SectionPreview() {
 												selection:
 													(s.appState.sectionSearch.selection +
 														1 +
-														(course?.sections.length ?? 0)) %
-													(course?.sections.length ?? 0),
+														(sections?.length ?? 0)) %
+													(sections?.length ?? 0),
 											},
 										},
 									}));
@@ -2416,7 +2415,6 @@ function PreviewPanel() {
 	const selection = useSelector(store, (s) => s.appState.previewTabSelection);
 
 	// Project State
-	const salinaCourses = useSelector(store, (s) => s.projectData.salina_courses);
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
 	const selectedCourses = useSelector(store, (s) => s.projectData.courses);
 
@@ -2426,7 +2424,6 @@ function PreviewPanel() {
 			selectedCourses.map(
 				async (course) =>
 					await invoke<Course | null>("course_details", {
-						salinaCourses: salinaCourses,
 						semesterId: semesterId,
 						courseId: course.course_id,
 					}),
@@ -2649,7 +2646,6 @@ function CourseList() {
 }
 
 function CourseItem({ course }: { course: CourseData }) {
-	const salinaCourses = useSelector(store, (s) => s.projectData.salina_courses);
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
 	const [courseDetails, setCourseDetails] = useState<Course | null>(null);
 	const [adjustmentFactor, setAdjustmentFactor] = useState(0);
@@ -2680,7 +2676,6 @@ function CourseItem({ course }: { course: CourseData }) {
 	useEffect(() => {
 		(async () => {
 			const details = await invoke<Course | null>("course_details", {
-				salinaCourses: salinaCourses,
 				semesterId: semesterId,
 				courseId: course.course_id,
 			});
@@ -2698,7 +2693,7 @@ function CourseItem({ course }: { course: CourseData }) {
 			document.body.removeEventListener("keydown", listener);
 			document.body.removeEventListener("keyup", listener);
 		};
-	}, [semesterId, course.course_id, salinaCourses]);
+	}, [semesterId, course.course_id]);
 
 	useEffect(() => {
 		if (adjustmentFactor === 0) return;
@@ -3442,7 +3437,6 @@ function GeneratorResults() {
 	// Project State
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
 	const selection = useSelector(store, (s) => s.appState.generator.selection);
-	const salinaCourses = useSelector(store, (s) => s.projectData.salina_courses);
 	const generatorResults = useSelector(
 		store,
 		(s) => s.appState.generator.generations,
@@ -3455,7 +3449,6 @@ function GeneratorResults() {
 			selectedCourses.map(
 				async (course) =>
 					await invoke<Course | null>("course_details", {
-						salinaCourses: salinaCourses,
 						semesterId: semesterId,
 						courseId: course.course_id,
 					}),

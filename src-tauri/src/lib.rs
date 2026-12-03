@@ -277,7 +277,6 @@ async fn search_courses(
 #[tauri::command]
 async fn course_details(
   _app: AppHandle,
-  salina_courses: SalinaCourseState,
   semester_id: String,
   course_id: String,
 ) -> Result<Option<Course>, String> {
