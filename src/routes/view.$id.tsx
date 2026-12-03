@@ -62,7 +62,6 @@ import React, {
 	type CSSProperties,
 	Fragment,
 	type HTMLAttributes,
-	type MouseEventHandler,
 	useCallback,
 	useEffect,
 	useMemo,

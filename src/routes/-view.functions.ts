@@ -2,7 +2,7 @@ import { createStore } from "@tanstack/react-store";
 import { invoke } from "@tauri-apps/api/core";
 import deepmerge from "deepmerge";
 import type { usePanelCallbackRef } from "react-resizable-panels";
-import type { Generations, ProjectData } from "@/types/projects";
+import type { ProjectData } from "@/types/projects";
 import type { Course, CourseState, SemesterState } from "@/types/semesters";
 
 export const store = createStore({
