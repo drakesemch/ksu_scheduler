@@ -201,18 +201,82 @@ pub struct GeneratorOptions {
 impl GeneratorOptions {
   pub fn default() -> Self {
     let mut days_of_week = BTreeMap::new();
+    let mut breaks = Vec::new();
     for day in DaysOfWeek::VALUES.into_iter() {
       days_of_week.insert(
         day,
         (AllowablePreference::Allow, TimingPreference::Balanced),
       );
+      breaks.push((
+        day,
+        Range {
+          start: Time { hour: 0, minute: 0 },
+          end: Time { hour: 7, minute: 0 },
+        },
+        Time { hour: 7, minute: 0 },
+        AllowablePreference::Avoid,
+      ));
+      breaks.push((
+        day,
+        Range {
+          start: Time {
+            hour: 10,
+            minute: 30,
+          },
+          end: Time {
+            hour: 13,
+            minute: 30,
+          },
+        },
+        Time {
+          hour: 0,
+          minute: 30,
+        },
+        AllowablePreference::Avoid,
+      ));
+      breaks.push((
+        day,
+        Range {
+          start: Time {
+            hour: 16,
+            minute: 30,
+          },
+          end: Time {
+            hour: 19,
+            minute: 0,
+          },
+        },
+        Time {
+          hour: 0,
+          minute: 45,
+        },
+        AllowablePreference::Avoid,
+      ));
+      breaks.push((
+        day,
+        Range {
+          start: Time {
+            hour: 21,
+            minute: 0,
+          },
+          end: Time {
+            hour: 23,
+            minute: 59,
+          },
+        },
+        Time {
+          hour: 2,
+          minute: 59,
+        },
+        AllowablePreference::Avoid,
+      ));
     }
     GeneratorOptions {
       pinned: BTreeMap::new(),
       pinned_saved: true,
       online: AllowablePreference::Avoid,
       days_of_week: days_of_week,
-      breaks: Vec::new(),
+      breaks: breaks,
       week_balance: TimingPreference::Balanced,
       min_space: 5,
     }

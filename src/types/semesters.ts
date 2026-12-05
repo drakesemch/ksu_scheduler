@@ -40,7 +40,7 @@ export const daysOfWeek = [
 	"Friday",
 	"Saturday",
 	"Sunday",
-];
+] as DaysOfWeek[];
 
 export type SectionType =
 	| "Lecture"

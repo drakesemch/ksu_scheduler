@@ -77,6 +77,7 @@ import TabsRoot, {
 	TabsTab,
 } from "@/components/smoothui/tabs";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Dialog,
@@ -108,6 +109,11 @@ import {
 	InputGroupButton,
 	InputGroupInput,
 } from "@/components/ui/input-group";
+import {
+	InputOTP,
+	InputOTPGroup,
+	InputOTPSlot,
+} from "@/components/ui/input-otp";
 import { Kbd } from "@/components/ui/kbd";
 import {
 	Popover,
@@ -140,9 +146,11 @@ import {
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+	type AllowablePreference,
 	type CourseData,
 	enrollmentStates,
 	type Generations,
+	type GeneratorData,
 	type ProjectData,
 	type ProjectState,
 	salinaStates,
@@ -223,6 +231,34 @@ function HomeComponent() {
 						pinned: state.projectData.generator.pinned ?? {},
 					},
 				} as ProjectData,
+			});
+		});
+
+		return () => listener.unsubscribe();
+	}, []);
+
+	useEffect(() => {
+		const listener = store.subscribe((state) => {
+			const sorted = state.projectData.generator.breaks.sort(
+				(a, b) =>
+					a[1].start.hour - b[1].start.hour ||
+					a[1].start.minute - b[1].start.minute ||
+					a[1].end.hour - b[1].end.hour ||
+					a[1].end.minute - b[1].end.minute,
+			);
+
+			if (
+				JSON.stringify(sorted) ===
+				JSON.stringify(state.projectData.generator.breaks)
+			)
+				return;
+
+			updateStore({
+				projectData: {
+					generator: {
+						breaks: sorted,
+					},
+				},
 			});
 		});
 
@@ -3677,7 +3713,16 @@ function EventCard({
 }
 
 function GeneratorOptions() {
-	const options = useSelector(store, (s) => s.projectData.generator);
+	const options = useSelector(
+		store,
+		(s) =>
+			Object.fromEntries(
+				Object.entries(s.projectData.generator).filter(([k]) => k !== "pinned"),
+			) as Omit<GeneratorData, "pinned">,
+		{
+			compare: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+		},
+	);
 
 	return (
 		<div className="flex flex-col gap-2">
@@ -3695,6 +3740,11 @@ function GeneratorOptions() {
 							projectData: {
 								generator: {
 									pinned_saved: v,
+								},
+							},
+							appState: {
+								generator: {
+									stale: true,
 								},
 							},
 						})
@@ -3957,6 +4007,314 @@ function GeneratorOptions() {
 					</label>
 				</>
 			))}
+			<h2 className="text-xl font-black text-foreground mt-6 -mb-2">Breaks</h2>
+			<div className="flex flex-col gap-4">
+				{options.breaks
+					.filter(
+						(b, i) =>
+							i ===
+							options.breaks.findLastIndex(
+								(bb) => JSON.stringify(b[1]) === JSON.stringify(bb[1]),
+							),
+					)
+					.map((b) => {
+						const items = options.breaks
+							.map((v, i) => [i, v] as const)
+							.filter(
+								([_i, bb]) => JSON.stringify(b[1]) === JSON.stringify(bb[1]),
+							);
+						const days = items.map(([_i, bb]) => bb[0]);
+						const indexes = items.map(([i]) => Number(i));
+
+						return (
+							<div
+								key={JSON.stringify(b)}
+								className="flex items-center gap-2 flex-wrap"
+							>
+								<div className="flex flex-col gap-1">
+									<InputOTP
+										maxLength={4}
+										defaultValue={`${b[1].start.hour.toString().padStart(2, "0")}${b[1].start.minute.toString().padStart(2, "0")}`}
+										onBlur={(e) => {
+											updateStore((s) => ({
+												projectData: {
+													generator: {
+														breaks: s.projectData.generator.breaks.map(
+															(bb, i) =>
+																indexes.includes(i)
+																	? [
+																			bb[0],
+																			{
+																				start: {
+																					hour: Number(
+																						e.target.value.substring(0, 2),
+																					),
+																					minute: Number(
+																						e.target.value.substring(3, 4),
+																					),
+																				},
+																				end: bb[1].end,
+																			},
+																			b[2],
+																			b[3],
+																		]
+																	: bb,
+														),
+													},
+												},
+											}));
+										}}
+									>
+										<InputOTPGroup>
+											<InputOTPSlot index={0} />
+											<InputOTPSlot index={1} />
+										</InputOTPGroup>
+										<span className="w-4 text-center">:</span>
+										<InputOTPGroup>
+											<InputOTPSlot index={2} />
+											<InputOTPSlot index={3} />
+										</InputOTPGroup>
+									</InputOTP>
+									<span className="text-xs text-muted-foreground">Start</span>
+								</div>
+								<div className="flex flex-col gap-1">
+									<span>—</span>
+									<span className="text-xs h-[1em]"></span>
+								</div>
+								<div className="flex flex-col gap-1">
+									<InputOTP
+										maxLength={4}
+										defaultValue={`${b[1].end.hour.toString().padStart(2, "0")}${b[1].end.minute.toString().padStart(2, "0")}`}
+										onBlur={(e) => {
+											updateStore((s) => ({
+												projectData: {
+													generator: {
+														breaks: s.projectData.generator.breaks.map(
+															(bb, i) =>
+																indexes.includes(i)
+																	? [
+																			bb[0],
+																			{
+																				end: bb[1].start,
+																				start: {
+																					hour: Number(
+																						e.target.value.substring(0, 2),
+																					),
+																					minute: Number(
+																						e.target.value.substring(3, 4),
+																					),
+																				},
+																			},
+																			b[2],
+																			b[3],
+																		]
+																	: bb,
+														),
+													},
+													appState: {
+														generator: {
+															stale: true,
+														},
+													},
+												},
+											}));
+										}}
+									>
+										<InputOTPGroup>
+											<InputOTPSlot index={0} />
+											<InputOTPSlot index={1} />
+										</InputOTPGroup>
+										<span className="w-4 text-center">:</span>
+										<InputOTPGroup>
+											<InputOTPSlot index={2} />
+											<InputOTPSlot index={3} />
+										</InputOTPGroup>
+									</InputOTP>
+									<span className="text-xs text-muted-foreground">End</span>
+								</div>
+								<div className="flex flex-col gap-1 ml-4">
+									<InputOTP
+										maxLength={3}
+										defaultValue={`${b[2].hour.toString().padStart(1, "0")}${b[2].minute.toString().padStart(2, "0")}`}
+										onBlur={(e) => {
+											updateStore((s) => ({
+												projectData: {
+													generator: {
+														breaks: s.projectData.generator.breaks.map(
+															(bb, i) =>
+																indexes.includes(i)
+																	? [
+																			bb[0],
+																			bb[1],
+																			{
+																				hour: Number(
+																					e.target.value.substring(0, 1),
+																				),
+																				minute: Number(
+																					e.target.value.substring(1, 2),
+																				),
+																			},
+																			b[3],
+																		]
+																	: bb,
+														),
+													},
+													appState: {
+														generator: {
+															stale: true,
+														},
+													},
+												},
+											}));
+										}}
+									>
+										<InputOTPGroup>
+											<InputOTPSlot index={0} />
+										</InputOTPGroup>
+										<span className="w-4 text-center">:</span>
+										<InputOTPGroup>
+											<InputOTPSlot index={1} />
+											<InputOTPSlot index={2} />
+										</InputOTPGroup>
+									</InputOTP>
+									<span className="text-xs text-muted-foreground">
+										Duration
+									</span>
+								</div>
+								<div className="flex flex-col gap-1 ml-4">
+									<ButtonGroup>
+										{daysOfWeek.map((w) => (
+											<Button
+												key={w}
+												variant={days.includes(w) ? "secondary" : "outline"}
+												size="icon"
+												onClick={() => {
+													if (days.includes(w)) {
+														updateStore((s) => ({
+															projectData: {
+																generator: {
+																	breaks: s.projectData.generator.breaks.filter(
+																		(_, i) => i !== indexes[days.indexOf(w)],
+																	),
+																},
+															},
+															appState: {
+																generator: {
+																	stale: true,
+																},
+															},
+														}));
+													} else {
+														updateStore((s) => ({
+															projectData: {
+																generator: {
+																	breaks: [
+																		...s.projectData.generator.breaks,
+																		[
+																			w,
+																			s.projectData.generator.breaks[
+																				indexes[0]
+																			][1],
+																			s.projectData.generator.breaks[
+																				indexes[0]
+																			][2],
+																			s.projectData.generator.breaks[
+																				indexes[0]
+																			][3],
+																		],
+																	],
+																},
+															},
+															appState: {
+																generator: {
+																	stale: true,
+																},
+															},
+														}));
+													}
+												}}
+											>
+												{w.substring(0, 1)}
+											</Button>
+										))}
+									</ButtonGroup>
+									<span className="text-xs text-muted-foreground">Days</span>
+								</div>
+								<div className="ml-auto">
+									<Select
+										value={b[3]}
+										onValueChange={(v) =>
+											updateStore((s) => ({
+												projectData: {
+													generator: {
+														breaks: s.projectData.generator.breaks.map(
+															(bb, i) =>
+																indexes.includes(i)
+																	? [
+																			bb[0],
+																			bb[1],
+																			b[2],
+																			v as AllowablePreference,
+																		]
+																	: bb,
+														),
+													},
+												},
+												appState: {
+													generator: {
+														stale: true,
+													},
+												},
+											}))
+										}
+									>
+										<SelectTrigger className="w-[12ch]">
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectGroup>
+												<SelectItem value="Exclude">Exclude</SelectItem>
+												<SelectItem value="Avoid">Avoid</SelectItem>
+											</SelectGroup>
+										</SelectContent>
+									</Select>
+									<span className="text-xs text-muted-foreground">
+										Preference
+									</span>
+								</div>
+							</div>
+						);
+					})}
+			</div>
+			<Button
+				variant="outline"
+				className="mt-4"
+				onClick={() =>
+					updateStore((s) => ({
+						projectData: {
+							generator: {
+								breaks: [
+									...s.projectData.generator.breaks,
+									...daysOfWeek.map(
+										(w) =>
+											[
+												w as DaysOfWeek,
+												{
+													start: { hour: 0, minute: 0 },
+													end: { hour: 0, minute: 0 },
+												},
+												{ hour: 0, minute: 0 },
+												"Avoid",
+											] as (typeof s.projectData.generator.breaks)[number],
+									),
+								],
+							},
+						},
+					}))
+				}
+			>
+				<Plus /> Add
+			</Button>
 		</div>
 	);
 }
@@ -4031,6 +4389,7 @@ function Generator() {
 					generator: {
 						generating: false,
 						selection: 1,
+						stale: false,
 						generations: results.map((v) =>
 							v.reduce(
 								(l, [k, v]) => {

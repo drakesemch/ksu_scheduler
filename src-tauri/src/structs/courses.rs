@@ -19,8 +19,8 @@ use crate::structs::{
 
 #[derive(Clone, Debug, Serialize, Deserialize, Copy)]
 pub struct Range<T: PartialOrd> {
-  start: T,
-  end: T,
+  pub start: T,
+  pub end: T,
 }
 
 impl<T: PartialOrd> Range<T> {
@@ -239,7 +239,7 @@ impl PartialOrd for Time {
   }
 }
 
-#[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Debug, Serialize, Deserialize)]
+#[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Debug, Serialize, Deserialize, Copy)]
 pub enum DaysOfWeek {
   Monday,
   Tuesday,
@@ -1045,10 +1045,10 @@ impl CourseCatalog {
         starts.sort();
         ends.sort();
 
-        breaks.retain(|v| !(v.1.start + v.2 < starts[0]));
-        breaks.retain(|v| !(ends[ends.len() - 1] + v.2 <= v.1.end));
-
         if starts.len() >= 1 {
+          breaks.retain(|v| !(v.1.start + v.2 < starts[0]));
+          breaks.retain(|v| !(ends[ends.len() - 1] + v.2 <= v.1.end));
+
           for i in 0..(starts.len() - 1) {
             let end = ends[i];
             let start = starts[i + 1];
