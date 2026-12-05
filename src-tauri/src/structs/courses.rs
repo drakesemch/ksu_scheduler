@@ -1,5 +1,4 @@
 use std::{
-  cmp::Ordering,
   collections::{BTreeMap, BTreeSet},
   fmt::Display,
   ops::{Add, Sub},
@@ -1047,14 +1046,14 @@ impl CourseCatalog {
         ends.sort();
 
         breaks.retain(|v| !(v.1.start + v.2 < starts[0]));
-        breaks.retain(|v| !(v.1.end - v.2 < ends[ends.len() - 1]));
+        breaks.retain(|v| !(ends[ends.len() - 1] + v.2 <= v.1.end));
 
         if starts.len() >= 1 {
           for i in 0..(starts.len() - 1) {
             let end = ends[i];
             let start = starts[i + 1];
 
-            break_durations += (end - start).total_minutes();
+            break_durations += (start - end).total_minutes();
             breaks.retain(|v| !(end - start >= v.2 && start >= v.1.start && end <= v.1.end));
           }
         }
@@ -1069,27 +1068,29 @@ impl CourseCatalog {
 
         {
           let mut day_balance_score;
-          const TOTAL_MINUTES: u16 = 14 * 60;
+          const MAX_VALUE: f64 = (14 * 60) as f64;
           if day_preference.1 == TimingPreference::Heavy {
-            day_balance_score = (TOTAL_MINUTES - break_durations) as f64;
+            // i really have no idea why this is backwards
+            day_balance_score = MAX_VALUE - break_durations as f64;
             if day_preference.0 == AllowablePreference::Avoid {
               day_balance_score *= 100.0;
             }
           } else {
             day_balance_score = break_durations as f64;
           }
-          score += (day_balance_score / 60.0 / 14.0) * 0.1;
+          score += (day_balance_score / MAX_VALUE as f64) * 10.0;
         }
 
         {
-          let spread = sections_on_day as f64 / processed_tree.len() as f64;
+          const MAX_VALUE: f64 = (60 * 7) as f64;
+          let spread: f64 = sections_on_day as f64 / processed_tree.len() as f64;
           let week_balance_score;
           if day_preference.1 == TimingPreference::Heavy {
-            week_balance_score = 1.0 / spread as f64;
+            week_balance_score = MAX_VALUE - spread as f64;
           } else {
             week_balance_score = spread as f64;
           }
-          score += (week_balance_score / 60.0 / 7.0) * 0.000_000_000_000_1;
+          score += (week_balance_score / MAX_VALUE) * 2.0;
         }
       }
 
@@ -1111,11 +1112,7 @@ impl CourseCatalog {
 
     let mut possibilites = possibilites.lock().unwrap().to_owned();
 
-    possibilites.sort_by(|a, b| a.0.total_cmp(&b.0));
-    dbg!(
-      &possibilites.first().unwrap().0,
-      &possibilites.last().unwrap().0
-    );
+    possibilites.sort_by(|a, b| b.0.total_cmp(&a.0));
 
     let possibilites = possibilites.iter().map(|v| v.1.clone()).collect_vec();
 
