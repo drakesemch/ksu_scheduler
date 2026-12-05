@@ -3,7 +3,7 @@ pub mod structs;
 pub mod utils;
 use crate::state::{BROWSER, COURSE_CATALOG, DOWNLOAD_QUEUE, FPS, PROJECT_STATES, SEMESTERS};
 use crate::structs::courses::CourseCatalog;
-use crate::structs::projects::{Project, ProjectData, SalinaCourseState};
+use crate::structs::projects::{GeneratorOptions, Project, ProjectData, SalinaCourseState};
 use crate::structs::semesters::{DownloadState, SemesterState};
 use crate::utils::browser_actions::{
   cached_semesters, fetch_semesters, open_page, pull_data, select_semester,
@@ -295,6 +295,7 @@ async fn course_details(
 async fn generate_options(
   _app: AppHandle,
   salina_courses: SalinaCourseState,
+  options: GeneratorOptions,
   semester_id: String,
   course_ids: Vec<String>,
 ) -> Result<Vec<Vec<(String, String)>>, String> {
@@ -302,7 +303,7 @@ async fn generate_options(
   let Some(catalog) = catalog.get(&semester_id) else {
     return Ok(Vec::with_capacity(0));
   };
-  return Ok(catalog.generate_possibilites(salina_courses, course_ids));
+  return Ok(catalog.generate_possibilites(salina_courses, options, course_ids));
 }
 
 #[tauri::command]
@@ -696,13 +697,13 @@ async fn background_tasks(app: AppHandle) {
       &*PROJECT_STATES.lock().unwrap().values().collect_vec(),
     )
     .unwrap();
-  sleep(Duration::from_millis(10 * FPS)).await;
   app
     .emit(
       "projects",
       &*PROJECT_STATES.lock().unwrap().values().collect_vec(),
     )
     .unwrap();
+  sleep(Duration::from_millis(10 * FPS)).await;
   dashboard_window.set_focus().unwrap();
   windows.get("loading").unwrap().close().unwrap();
 

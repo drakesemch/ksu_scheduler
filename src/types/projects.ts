@@ -14,6 +14,7 @@ export interface ProjectData {
 	semester_id: string;
 	salina_courses: "Include" | "Exclude" | "Exclusive";
 	courses: CourseData[];
+	generator: GeneratorData;
 }
 
 export type EnrollmentState =
@@ -30,6 +31,19 @@ export interface CourseData {
 	notes: string;
 }
 
+export interface GeneratorData {
+	pinned?: Record<string, string[]>;
+	pinned_saved: boolean;
+	online: AllowablePreference;
+	days_of_week: Record<DaysOfWeek, [AllowablePreference, TimingPreference]>;
+	week_balance: TimingPreference;
+	breaks: [DaysOfWeek, Range<Time>, Time, AllowablePreference][];
+	min_space: number;
+}
+
+export type AllowablePreference = "Exclude" | "Avoid" | "Allow";
+export type TimingPreference = "Balanced" | "Heavy";
+
 export type Generations = [string, string][][];
 
 export type ProjectState = Project[];
@@ -44,6 +58,7 @@ import {
 	ReceiptText,
 	TowerControl,
 } from "lucide-react";
+import type { DaysOfWeek, Range, Time } from "./semesters";
 
 export const salinaStates = [
 	{

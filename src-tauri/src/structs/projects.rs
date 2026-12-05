@@ -1,4 +1,5 @@
 use std::{
+  collections::BTreeMap,
   fmt::Display,
   fs,
   path::Path,
@@ -11,7 +12,10 @@ use serde_json::json;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
-use crate::state::SEMESTERS;
+use crate::{
+  state::SEMESTERS,
+  structs::courses::{DaysOfWeek, Range, Time},
+};
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Project {
@@ -116,7 +120,7 @@ impl Project {
   }
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ProjectData {
   pub order: u16,
   pub name: String,
@@ -124,6 +128,7 @@ pub struct ProjectData {
   pub state: EnrollmentState,
   pub salina_courses: SalinaCourseState,
   pub courses: Vec<CourseData>,
+  pub generator: GeneratorOptions,
 }
 
 impl ProjectData {
@@ -143,6 +148,7 @@ impl ProjectData {
       state: EnrollmentState::Future,
       salina_courses: SalinaCourseState::Include,
       courses: Vec::new(),
+      generator: GeneratorOptions::default(),
     }
   }
 }
@@ -179,4 +185,49 @@ pub struct CourseData {
   pub credit_hours: u8,
   pub sections: Vec<String>,
   pub notes: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct GeneratorOptions {
+  pub pinned: BTreeMap<String, Vec<String>>,
+  pub pinned_saved: bool,
+  pub online: AllowablePreference,
+  pub days_of_week: BTreeMap<DaysOfWeek, (AllowablePreference, TimingPreference)>,
+  pub breaks: Vec<(DaysOfWeek, Range<Time>, Time, AllowablePreference)>,
+  pub week_balance: TimingPreference,
+  pub min_space: u16,
+}
+
+impl GeneratorOptions {
+  pub fn default() -> Self {
+    let mut days_of_week = BTreeMap::new();
+    for day in DaysOfWeek::VALUES.into_iter() {
+      days_of_week.insert(
+        day,
+        (AllowablePreference::Allow, TimingPreference::Balanced),
+      );
+    }
+    GeneratorOptions {
+      pinned: BTreeMap::new(),
+      pinned_saved: true,
+      online: AllowablePreference::Avoid,
+      days_of_week: days_of_week,
+      breaks: Vec::new(),
+      week_balance: TimingPreference::Balanced,
+      min_space: 5,
+    }
+  }
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub enum AllowablePreference {
+  Exclude,
+  Avoid,
+  Allow,
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub enum TimingPreference {
+  Balanced,
+  Heavy,
 }

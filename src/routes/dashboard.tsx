@@ -63,7 +63,7 @@ function HomeComponent() {
 							values={projects}
 							onReorder={(v) =>
 								v.map((p, i) =>
-									invoke("reorder_projects", { id: p.id, order: i }),
+									invoke("reorder_projects", { id: p.id, order: i + 1 }),
 								)
 							}
 							className="flex flex-col gap-2"

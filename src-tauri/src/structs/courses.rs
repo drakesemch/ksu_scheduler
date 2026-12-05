@@ -1,6 +1,8 @@
 use std::{
+  cmp::Ordering,
   collections::{BTreeMap, BTreeSet},
   fmt::Display,
+  ops::{Add, Sub},
   str::FromStr,
   sync::{Arc, LazyLock, Mutex, RwLock},
 };
@@ -8,12 +10,15 @@ use std::{
 use fancy_regex::Regex;
 use itertools::Itertools;
 use rust_fuzzy_search::fuzzy_compare;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::structs::{projects::SalinaCourseState, queued_dict::QueuedDictionary};
+use crate::structs::{
+  projects::{AllowablePreference, GeneratorOptions, SalinaCourseState, TimingPreference},
+  queued_dict::QueuedDictionary,
+};
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, Copy)]
 pub struct Range<T: PartialOrd> {
   start: T,
   end: T,
@@ -28,11 +33,11 @@ impl<T: PartialOrd> Range<T> {
   }
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Date {
-  month: u8,
-  day: u8,
-  year: u16,
+  pub month: u8,
+  pub day: u8,
+  pub year: u16,
 }
 
 impl FromStr for Date {
@@ -90,10 +95,90 @@ impl PartialOrd for Date {
 static HOUR_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d{1,2}(?=:)").unwrap());
 static MINUTE_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?<=:)\d{1,2}(?= )").unwrap());
 
-#[derive(Clone, Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Copy, Eq)]
 pub struct Time {
-  hour: u8,
-  minute: u8,
+  pub hour: u8,
+  pub minute: u8,
+}
+
+impl Time {
+  pub fn from_minutes(minutes: u16) -> Self {
+    Self {
+      hour: ((minutes / 60) % 24) as u8,
+      minute: (minutes % 60) as u8,
+    }
+  }
+}
+
+impl Ord for Time {
+  fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+    self.partial_cmp(other).unwrap()
+  }
+
+  fn max(self, other: Self) -> Self
+  where
+    Self: Sized,
+  {
+    if other < self { self } else { other }
+  }
+
+  fn min(self, other: Self) -> Self
+  where
+    Self: Sized,
+  {
+    if other < self { other } else { self }
+  }
+
+  fn clamp(self, min: Self, max: Self) -> Self
+  where
+    Self: Sized,
+  {
+    assert!(min <= max);
+    if self < min {
+      min
+    } else if self > max {
+      max
+    } else {
+      self
+    }
+  }
+}
+
+impl Time {
+  pub fn total_minutes(&self) -> u16 {
+    (self.hour as u16) * 60 + self.minute as u16
+  }
+}
+
+impl Add for Time {
+  type Output = Self;
+
+  fn add(self, rhs: Self) -> Self::Output {
+    let total_minutes = Self::total_minutes(&self) + Self::total_minutes(&rhs);
+    Self {
+      hour: ((total_minutes / 60) % 24) as u8,
+      minute: (total_minutes % 60) as u8,
+    }
+  }
+}
+
+impl Sub for Time {
+  type Output = Self;
+
+  fn sub(self, rhs: Self) -> Self::Output {
+    let self_mins = Self::total_minutes(&self);
+    let rhs_mins = Self::total_minutes(&rhs);
+    let total_minutes;
+    if self_mins >= rhs_mins {
+      total_minutes = self_mins - rhs_mins;
+    } else {
+      total_minutes = rhs_mins - self_mins;
+    }
+    Self {
+      hour: ((total_minutes / 60) % 24) as u8,
+      minute: (total_minutes % 60) as u8,
+    }
+  }
 }
 
 impl FromStr for Time {
@@ -155,7 +240,7 @@ impl PartialOrd for Time {
   }
 }
 
-#[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Debug, Serialize)]
+#[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Debug, Serialize, Deserialize)]
 pub enum DaysOfWeek {
   Monday,
   Tuesday,
@@ -164,6 +249,19 @@ pub enum DaysOfWeek {
   Friday,
   Saturday,
   Sunday,
+}
+
+// https://stackoverflow.com/questions/21371534/in-rust-is-there-a-way-to-iterate-through-the-values-of-an-enum
+impl DaysOfWeek {
+  pub const VALUES: [Self; 7] = [
+    Self::Monday,
+    Self::Tuesday,
+    Self::Wednesday,
+    Self::Thursday,
+    Self::Friday,
+    Self::Saturday,
+    Self::Sunday,
+  ];
 }
 
 #[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Copy, Debug, Serialize)]
@@ -324,6 +422,57 @@ impl MeetingTimes {
     }
     return true;
   }
+
+  pub fn overlaps_with_spacing(&self, other: &Self, min_spacing: Time) -> bool {
+    if self.days.iter().all(|v| !other.days.contains(v)) {
+      return false;
+    }
+    if self.time.is_none() || other.time.is_none() {
+      return false;
+    }
+    let self_time_pad_start = Range {
+      start: self.time.as_ref().unwrap().start + min_spacing,
+      end: self.time.as_ref().unwrap().end,
+    };
+    let other_time_pad_start = Range {
+      start: other.time.as_ref().unwrap().start + min_spacing,
+      end: other.time.as_ref().unwrap().end,
+    };
+    let self_time_pad_end = Range {
+      start: self.time.as_ref().unwrap().start,
+      end: self.time.as_ref().unwrap().end + min_spacing,
+    };
+    let other_time_pad_end = Range {
+      start: other.time.as_ref().unwrap().start,
+      end: other.time.as_ref().unwrap().end + min_spacing,
+    };
+    // dbg!(
+    //   self.time,
+    //   other.time,
+    //   self_time_pad_start,
+    //   other_time_pad_start,
+    //   self_time_pad_end,
+    //   other_time_pad_end,
+    //   min_spacing
+    // );
+    if !self_time_pad_start.overlaps_with(&other_time_pad_start)
+      && !self_time_pad_end.overlaps_with(&other_time_pad_end)
+    {
+      return false;
+    }
+
+    if self.date.is_none()
+      || other.date.is_none()
+      || !self
+        .date
+        .as_ref()
+        .unwrap()
+        .overlaps_with(other.date.as_ref().unwrap())
+    {
+      return false;
+    }
+    return true;
+  }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -388,7 +537,6 @@ impl CourseCatalog {
 
   pub fn add_line(&self, line_item: &str) {
     let line_num = self.courses.read().unwrap().len().clone();
-    // dbg!(line_item);
     // Parse the line
     let mut parts = line_item.split(",");
 
@@ -434,7 +582,6 @@ impl CourseCatalog {
         0,
       );
       if credit_hours_str.contains("-") {
-        // dbg!("credit hours", get_regex_match(r"(?:\d{1,2})-(?:\d{1,2})", credit_hours_str, 0));
         credit_hour_min = get_regex_match(&line_num, &CREDIT_HOURS_MIN_REGEX, credit_hours_str, 0)
           .parse()
           .unwrap();
@@ -746,6 +893,7 @@ impl CourseCatalog {
   pub fn generate_possibilites(
     &self,
     salina_courses: SalinaCourseState,
+    options: GeneratorOptions,
     courses: Vec<String>,
   ) -> Vec<Vec<(String, String)>> {
     let mut course_and_section_types: BTreeMap<String, Vec<(String, Vec<MeetingTimes>)>> =
@@ -786,7 +934,8 @@ impl CourseCatalog {
 
     let course_and_section_types = Arc::new(course_and_section_types);
 
-    let possibilites = Arc::new(Mutex::new(Vec::new()));
+    let possibilites: Arc<Mutex<Vec<(f64, Vec<(String, String)>)>>> =
+      Arc::new(Mutex::new(Vec::new()));
 
     let processed_tree: Arc<Mutex<Vec<(String, Vec<MeetingTimes>)>>> =
       Arc::new(Mutex::new(Vec::new()));
@@ -794,53 +943,183 @@ impl CourseCatalog {
     fn possibilites_from_course(
       course_and_section_types: &Arc<Vec<(String, Vec<(String, Vec<MeetingTimes>)>)>>,
       processed_tree: &Arc<Mutex<Vec<(String, Vec<MeetingTimes>)>>>,
-      possibilites: &Arc<Mutex<Vec<Vec<(String, String)>>>>,
+      possibilites: &Arc<Mutex<Vec<(f64, Vec<(String, String)>)>>>,
+      options: &GeneratorOptions,
       path: &mut Vec<(String, String)>,
       index: usize,
     ) {
       let current_course = course_and_section_types.get(index).unwrap();
       let sections = current_course.clone().1;
+      // dbg!("a");
       for (section_id, meeting_times) in sections {
         if processed_tree.lock().unwrap().iter().any(|v| {
-          v.1
-            .iter()
-            .any(|v| meeting_times.iter().any(|sv| sv.overlaps_with(v)))
+          v.1.iter().any(|v| {
+            meeting_times
+              .iter()
+              .any(|sv| sv.overlaps_with_spacing(v, Time::from_minutes(options.min_space)))
+          })
         }) {
+          // dbg!("cont");
           continue;
         }
+        // dbg!("succ");
         let mut path = path.clone();
+        processed_tree.lock().unwrap().push((
+          format!("{}:{}", current_course.0, section_id.clone()),
+          meeting_times,
+        ));
         path.push((current_course.clone().0, section_id.clone()));
         if index + 1 == course_and_section_types.len() {
-          possibilites.lock().unwrap().push(path);
+          // dbg!("end && score");
+          if let Ok(score) = calculate_score(&processed_tree, &options) {
+            possibilites.lock().unwrap().push((score, path));
+          }
         } else {
-          processed_tree.lock().unwrap().push((
-            format!("{}:{}", current_course.0, section_id),
-            meeting_times,
-          ));
           possibilites_from_course(
             course_and_section_types,
             processed_tree,
             possibilites,
+            &options,
             &mut path,
             index + 1,
           );
-          processed_tree.lock().unwrap().pop();
+        }
+        processed_tree.lock().unwrap().pop();
+      }
+    }
+
+    fn calculate_score(
+      processed_tree: &Arc<Mutex<Vec<(String, Vec<MeetingTimes>)>>>,
+      options: &GeneratorOptions,
+    ) -> Result<f64, String> {
+      let mut score = 0.0;
+      let processed_tree = processed_tree.lock().unwrap();
+
+      for day in DaysOfWeek::VALUES {
+        let day_preference = options.days_of_week.get(&day).unwrap();
+        let mut breaks = options
+          .breaks
+          .clone()
+          .into_iter()
+          .filter(|v| v.0 == day)
+          .collect_vec();
+
+        let mut sections_on_day = 0;
+
+        let mut starts = Vec::new();
+        let mut ends = Vec::new();
+        let mut break_durations: u16 = 0;
+
+        for section in processed_tree.iter() {
+          for meeting in &section.1 {
+            if meeting.days.len() == 0 {
+              match options.online {
+                AllowablePreference::Exclude => {
+                  return Err("Includes online course.".to_string());
+                }
+                AllowablePreference::Avoid => score -= 1_000_000_000_000.0,
+                _ => (),
+              }
+              continue;
+            }
+            if !meeting.days.contains(&day) {
+              continue;
+            }
+
+            sections_on_day += 1;
+
+            match day_preference.0 {
+              AllowablePreference::Exclude => {
+                return Err("Includes excluded day of week.".to_string());
+              }
+              AllowablePreference::Avoid => score -= 10.0,
+              _ => (),
+            }
+
+            if let Some(time) = meeting.time {
+              starts.push(time.start);
+              ends.push(time.end);
+            }
+          }
+        }
+
+        starts.sort();
+        ends.sort();
+
+        breaks.retain(|v| !(v.1.start + v.2 < starts[0]));
+        breaks.retain(|v| !(v.1.end - v.2 < ends[ends.len() - 1]));
+
+        if starts.len() >= 1 {
+          for i in 0..(starts.len() - 1) {
+            let end = ends[i];
+            let start = starts[i + 1];
+
+            break_durations += (end - start).total_minutes();
+            breaks.retain(|v| !(end - start >= v.2 && start >= v.1.start && end <= v.1.end));
+          }
+        }
+
+        for a_break in breaks {
+          match a_break.3 {
+            AllowablePreference::Exclude => return Err("Doesn't incorperate a break".to_string()),
+            AllowablePreference::Avoid => score -= 0.1,
+            _ => (),
+          }
+        }
+
+        {
+          let mut day_balance_score;
+          const TOTAL_MINUTES: u16 = 14 * 60;
+          if day_preference.1 == TimingPreference::Heavy {
+            day_balance_score = (TOTAL_MINUTES - break_durations) as f64;
+            if day_preference.0 == AllowablePreference::Avoid {
+              day_balance_score *= 100.0;
+            }
+          } else {
+            day_balance_score = break_durations as f64;
+          }
+          score += (day_balance_score / 60.0 / 14.0) * 0.1;
+        }
+
+        {
+          let spread = sections_on_day as f64 / processed_tree.len() as f64;
+          let week_balance_score;
+          if day_preference.1 == TimingPreference::Heavy {
+            week_balance_score = 1.0 / spread as f64;
+          } else {
+            week_balance_score = spread as f64;
+          }
+          score += (week_balance_score / 60.0 / 7.0) * 0.000_000_000_000_1;
         }
       }
+
+      return Ok(score);
     }
 
     if course_and_section_types.len() == 0 {
       return Vec::with_capacity(0);
-    } else {
-      possibilites_from_course(
-        &course_and_section_types,
-        &processed_tree,
-        &possibilites,
-        &mut Vec::new(),
-        0,
-      );
     }
-    return possibilites.lock().unwrap().to_owned();
+
+    possibilites_from_course(
+      &course_and_section_types,
+      &processed_tree,
+      &possibilites,
+      &options,
+      &mut Vec::new(),
+      0,
+    );
+
+    let mut possibilites = possibilites.lock().unwrap().to_owned();
+
+    possibilites.sort_by(|a, b| a.0.total_cmp(&b.0));
+    dbg!(
+      &possibilites.first().unwrap().0,
+      &possibilites.last().unwrap().0
+    );
+
+    let possibilites = possibilites.iter().map(|v| v.1.clone()).collect_vec();
+
+    return possibilites;
   }
 
   pub fn as_json(self: &Self) -> String {

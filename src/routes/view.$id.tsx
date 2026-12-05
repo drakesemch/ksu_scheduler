@@ -77,6 +77,7 @@ import TabsRoot, {
 	TabsTab,
 } from "@/components/smoothui/tabs";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Dialog,
 	DialogClose,
@@ -142,6 +143,7 @@ import {
 	type CourseData,
 	enrollmentStates,
 	type Generations,
+	type ProjectData,
 	type ProjectState,
 	salinaStates,
 } from "@/types/projects";
@@ -214,7 +216,13 @@ function HomeComponent() {
 
 			invoke("set_project_data", {
 				id: state.appState.projectId,
-				data: state.projectData,
+				data: {
+					...state.projectData,
+					generator: {
+						...state.projectData.generator,
+						pinned: state.projectData.generator.pinned ?? {},
+					},
+				} as ProjectData,
 			});
 		});
 
@@ -2360,14 +2368,19 @@ function SelectionPanel() {
 						</div>
 					</ScrollArea>
 				</TabsPanel>
-				<TabsPanel animated value="generator" className="p-2">
-					<h2 className="text-xl flex items-center gap-1 text-foreground font-bold mt-2">
-						<Sparkles /> Generator
-					</h2>
-					<p className="text-xs text-muted-foreground">
-						Select desired course in order of importance. Then click "generate"
-						to find possible schedules.
-					</p>
+				<TabsPanel animated value="generator" className="p-0">
+					<ScrollArea className="h-[calc(100vh-8.25rem+1px)]">
+						<div className="p-2">
+							<h2 className="text-xl flex items-center gap-1 text-foreground font-bold mt-2">
+								<Sparkles /> Generator
+							</h2>
+							<p className="text-xs text-muted-foreground">
+								Select desired course in order of importance. Then click
+								"generate" to find possible schedules.
+							</p>
+							<GeneratorOptions />
+						</div>
+					</ScrollArea>
 				</TabsPanel>
 			</TabsRoot>
 			<div className="p-2 border-t flex justify-between">
@@ -2471,7 +2484,7 @@ function PreviewPanel() {
 
 					return (
 						sectionDetails?.meeting_details.flatMap((m) =>
-							m.days
+							[...m.days, ...(m.days.length === 0 ? ["Online"] : [])]
 								.flatMap((d) => {
 									const key = `${d}${JSON.stringify(m.time)}`;
 
@@ -2507,8 +2520,12 @@ function PreviewPanel() {
 										eventName: `${course?.course_id}: ${courseDetails?.course_name}`,
 										description: `Section: ${section} — ${sectionDetails.section_type}`,
 										time: {
-											start: Temporal.PlainTime.from(m.time?.start ?? ""),
-											end: Temporal.PlainTime.from(m.time?.end ?? ""),
+											start: m.time?.start
+												? Temporal.PlainTime.from(m.time.start)
+												: undefined,
+											end: m.time?.end
+												? Temporal.PlainTime.from(m.time.end)
+												: undefined,
 										},
 									} as Item;
 								})
@@ -2999,8 +3016,8 @@ type Event = {
 	eventName: string;
 	description?: string;
 	time: {
-		start: Temporal.PlainTime;
-		end: Temporal.PlainTime;
+		start?: Temporal.PlainTime;
+		end?: Temporal.PlainTime;
 	};
 	dayOfWeek: DaysOfWeek;
 	dateRanges: {
@@ -3023,18 +3040,14 @@ function ListPreview({
 }) {
 	const hoverId = useSelector(store, (s) => s.appState.preview.hoverId);
 	const locked = useSelector(store, (s) => s.appState.generator.locked);
-	const pinned = useSelector(store, (s) => s.appState.generator.pinned);
+	const pinned = useSelector(store, (s) => s.projectData.generator.pinned);
 
 	return (
 		<div className="flex flex-col gap-2 max-w-[80ch] mx-auto w-full">
-			{daysOfWeek.map((dow) => (
+			{["Online", ...daysOfWeek].map((dow) => (
 				<div key={dow} className="flex flex-col gap-2 ml-2">
 					<h2 className="text-xl font-black text-foreground mt-10">{dow}</h2>
-					{items
-						.filter((i) => i.dayOfWeek === dow)
-						.sort((a, b) =>
-							Temporal.PlainTime.compare(a.time.start, b.time.start),
-						).length === 0 && (
+					{items.filter((i) => i.dayOfWeek === dow).length === 0 && (
 						<span className="text-xs flex items-center justify-center gap-2 py-8 border border-dashed rounded-md ml-2">
 							Nothing planned!
 						</span>
@@ -3042,7 +3055,10 @@ function ListPreview({
 					{items
 						.filter((i) => i.dayOfWeek === dow)
 						.sort((a, b) =>
-							Temporal.PlainTime.compare(a.time.start, b.time.start),
+							Temporal.PlainTime.compare(
+								a.time.start ?? Temporal.PlainTime.from("00:00"),
+								b.time.start ?? Temporal.PlainTime.from("00:00"),
+							),
 						)
 						.map((d, i, a) => {
 							const courseId = d.eventName.split(": ")[0];
@@ -3051,10 +3067,11 @@ function ListPreview({
 							const isLocked =
 								fromGenerator && locked[courseId]?.includes(sectionId);
 							const isPinned =
-								fromGenerator && pinned[courseId]?.includes(sectionId);
+								fromGenerator && pinned?.[courseId]?.includes(sectionId);
 
 							return (
-								<Fragment key={d.eventName}>
+								// biome-ignore lint/suspicious/noArrayIndexKey: best key
+								<Fragment key={i}>
 									{i !== 0 && (
 										<EventSeparator
 											a={a[i - 1]}
@@ -3075,22 +3092,26 @@ function ListPreview({
 										})()}
 										onClick={() => {
 											if (!fromGenerator) return;
-											console.log("clk");
 											updateStore((s) => ({
-												appState: {
+												projectData: {
 													generator: {
 														pinned: {
-															...s.appState.generator.pinned,
+															...s.projectData.generator.pinned,
 															[courseId]: isPinned
-																? s.appState.generator.pinned[courseId].filter(
-																		(s) => s !== sectionId,
-																	)
+																? s.projectData.generator.pinned?.[
+																		courseId
+																	].filter((s) => s !== sectionId)
 																: [
-																		...(s.appState.generator.pinned[courseId] ??
-																			[]),
+																		...(s.projectData.generator.pinned?.[
+																			courseId
+																		] ?? []),
 																		sectionId,
 																	],
 														},
+													},
+												},
+												appState: {
+													generator: {
 														selection: 1,
 													},
 												},
@@ -3135,7 +3156,7 @@ function WeekPreview({
 	const width = useSelector(store, (s) => s.appState.preview.weekWidth);
 	const hoverId = useSelector(store, (s) => s.appState.preview.hoverId);
 	const locked = useSelector(store, (s) => s.appState.generator.locked);
-	const pinned = useSelector(store, (s) => s.appState.generator.pinned);
+	const pinned = useSelector(store, (s) => s.projectData.generator.pinned);
 
 	return (
 		<div
@@ -3203,7 +3224,7 @@ function WeekPreview({
 					))}
 				</div>
 			</div>
-			{daysOfWeek.map((dow, di, arr) => (
+			{["Online", ...daysOfWeek].map((dow, di, arr) => (
 				<div
 					key={dow}
 					className="flex flex-col h-full"
@@ -3225,7 +3246,10 @@ function WeekPreview({
 						{items
 							.filter((i) => i.dayOfWeek === dow)
 							.sort((a, b) =>
-								Temporal.PlainTime.compare(a.time.start, b.time.start),
+								Temporal.PlainTime.compare(
+									a.time.start ?? Temporal.PlainTime.from("00:00"),
+									b.time.start ?? Temporal.PlainTime.from("00:00"),
+								),
 							)
 							.map((d, i, a) => {
 								const courseId = d.eventName.split(": ")[0];
@@ -3234,10 +3258,11 @@ function WeekPreview({
 								const isLocked =
 									fromGenerator && locked[courseId]?.includes(sectionId);
 								const isPinned =
-									fromGenerator && pinned[courseId]?.includes(sectionId);
+									fromGenerator && pinned?.[courseId]?.includes(sectionId);
 
 								return (
-									<Fragment key={`${d.eventName}:${dow}`}>
+									// biome-ignore lint/suspicious/noArrayIndexKey: best key
+									<Fragment key={i}>
 										{i !== 0 && (
 											<EventSeparator a={a[i - 1]} b={d} positioned toScale />
 										)}
@@ -3256,21 +3281,25 @@ function WeekPreview({
 												if (!fromGenerator) return;
 												console.log("clk");
 												updateStore((s) => ({
-													appState: {
+													projectData: {
 														generator: {
 															pinned: {
-																...s.appState.generator.pinned,
+																...s.projectData.generator.pinned,
 																[courseId]: isPinned
-																	? s.appState.generator.pinned[
+																	? s.projectData.generator.pinned?.[
 																			courseId
 																		].filter((s) => s !== sectionId)
 																	: [
-																			...(s.appState.generator.pinned[
+																			...(s.projectData.generator.pinned?.[
 																				courseId
 																			] ?? []),
 																			sectionId,
 																		],
 															},
+														},
+													},
+													appState: {
+														generator: {
 															selection: 1,
 														},
 													},
@@ -3423,10 +3452,12 @@ function EventSeparator({
 		(s) => s.appState.preview.blockHeight * (toScale === true ? 1 : 0.3),
 	);
 
+	if (!a.time.start || !b.time.start || !a.time.end || !b.time.end) return;
+
 	return (
 		<div
 			className={cn(
-				"relative flex justify-around items-center text-center w-full text-[0.6rem] flex-col",
+				"relative flex justify-around items-center text-center w-full text-[0.6rem] flex-col transition-opacity",
 				positioned && "absolute",
 				!forceMinSize &&
 					toScale &&
@@ -3503,24 +3534,41 @@ function EventCard({
 
 	const duration = useMemo(
 		() =>
-			event.time.end.hour * 60 +
-			event.time.end.minute -
-			(event.time.start.hour * 60 + event.time.start.minute),
+			!event.time.start || !event.time.end
+				? 60
+				: event.time.end.hour * 60 +
+					event.time.end.minute -
+					(event.time.start.hour * 60 + event.time.start.minute),
 		[event],
 	);
+
+	if (!event.time.start || !event.time.end) {
+		positioned = false;
+	}
 
 	return (
 		<div
 			key={event.eventName}
 			className={cn(
 				"relative bg-background rounded-md shadow px-4 py-2 pl-6 w-full flex flex-col",
-				positioned && "absolute",
+				positioned ? "absolute" : "mb-2",
 				forceMinSize && "min-h-40",
 				className,
 			)}
 			style={{
 				top: positioned
-					? `${((event.time.start.hour * 60 + event.time.start.minute - START_HOUR * 60) / 15) * blockHeight - 0.2}rem`
+					? `${
+							(
+								// biome-ignore lint/style/noNonNullAssertion: guarneteed by check above
+								(event.time.start!.hour * 60 +
+									// biome-ignore lint/style/noNonNullAssertion: guarneteed by check above
+									event.time.start!.minute -
+									START_HOUR * 60) /
+									15
+							) *
+								blockHeight -
+							0.2
+						}rem`
 					: undefined,
 				height: !toScale
 					? "4rem"
@@ -3601,41 +3649,335 @@ function EventCard({
 					})}
 				</span>
 				<span className="text-xs font-black text-foreground truncate w-full min-w-0">
-					{event.time.start.toLocaleString("en-US", {
-						hour: "2-digit",
-						minute: "2-digit",
-						hour12: true,
-					})}
-					{" – "}
-					{event.time.end.toLocaleString("en-US", {
-						hour: "2-digit",
-						minute: "2-digit",
-						hour12: true,
-					})}{" "}
-					(
-					{event.time.end
-						.since(event.time.start)
-						.toLocaleString("en-US")
-						.replaceAll(", ", " ")}
-					)
+					{event.time.start && event.time.end && (
+						<>
+							{event.time.start.toLocaleString("en-US", {
+								hour: "2-digit",
+								minute: "2-digit",
+								hour12: true,
+							})}
+							{" – "}
+							{event.time.end.toLocaleString("en-US", {
+								hour: "2-digit",
+								minute: "2-digit",
+								hour12: true,
+							})}{" "}
+							(
+							{event.time.end
+								.since(event.time.start)
+								.toLocaleString("en-US")
+								.replaceAll(", ", " ")}
+							)
+						</>
+					)}
 				</span>
 			</div>
 		</div>
 	);
 }
 
+function GeneratorOptions() {
+	const options = useSelector(store, (s) => s.projectData.generator);
+
+	return (
+		<div className="flex flex-col gap-2">
+			<h2 className="text-xl font-black text-foreground mt-6 -mb-2">
+				Scheduling Options
+			</h2>
+			{/** biome-ignore lint/a11y/noLabelWithoutControl: OK */}
+			<label className="flex items-center gap-2 ml-2">
+				Pin Saved Sections
+				<div className="ml-auto" />
+				<Checkbox
+					checked={options.pinned_saved}
+					onCheckedChange={(v) =>
+						updateStore({
+							projectData: {
+								generator: {
+									pinned_saved: v,
+								},
+							},
+						})
+					}
+					className="mr-1"
+				/>
+			</label>
+			{/** biome-ignore lint/a11y/noLabelWithoutControl: OK */}
+			<label className="flex items-center gap-2 ml-2">
+				Minimum Separation
+				<div className="ml-auto" />
+				<InputGroup className="w-[14ch]">
+					<InputGroupInput
+						className="input text-right"
+						type="number"
+						value={options.min_space}
+						onChange={(e) =>
+							updateStore({
+								projectData: {
+									generator: {
+										min_space: Number(e.target.value),
+									},
+								},
+								appState: {
+									generator: {
+										stale: true,
+									},
+								},
+							})
+						}
+					/>
+					<InputGroupAddon align="inline-end">mins</InputGroupAddon>
+				</InputGroup>
+			</label>
+			{/** biome-ignore lint/a11y/noLabelWithoutControl: OK */}
+			<label className="flex items-center gap-2 ml-2">
+				Week Balance
+				<div className="ml-auto" />
+				<Select
+					value={options.week_balance}
+					onValueChange={(v) =>
+						updateStore({
+							projectData: {
+								generator: {
+									week_balance: v as "Balanced",
+								},
+							},
+							appState: {
+								generator: {
+									stale: true,
+								},
+							},
+						})
+					}
+				>
+					<SelectTrigger className="w-[14ch]">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectGroup>
+							<SelectItem value="Balanced">Balanced</SelectItem>
+							<SelectItem value="Heavy">Heavy</SelectItem>
+						</SelectGroup>
+					</SelectContent>
+				</Select>
+			</label>
+			<h2 className="text-xl font-black text-foreground mt-6 -mb-2">
+				Day Preferences
+			</h2>
+			{/** biome-ignore lint/a11y/noLabelWithoutControl: OK */}
+			<label className="flex items-center gap-2 ml-2">
+				Online
+				<div className="ml-auto" />
+				<Select
+					value={options.online}
+					onValueChange={(v) =>
+						updateStore({
+							projectData: {
+								generator: {
+									online: v as "Exclude",
+								},
+							},
+							appState: {
+								generator: {
+									stale: true,
+								},
+							},
+						})
+					}
+				>
+					<SelectTrigger className="w-[12ch]">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectGroup>
+							<SelectItem value="Exclude">Exclude</SelectItem>
+							<SelectItem value="Avoid">Avoid</SelectItem>
+							<SelectItem value="Allow">Allow</SelectItem>
+						</SelectGroup>
+					</SelectContent>
+				</Select>
+			</label>
+			{/** biome-ignore lint/a11y/noLabelWithoutControl: OK */}
+			<label className="flex items-center gap-2 ml-2 border-b pb-2">
+				All
+				<div className="ml-auto" />
+				<Select
+					value={Object.values(options.days_of_week).reduce(
+						(l, [_, r]) => (l === "[none]" || l === r ? r : "Select..."),
+						"[none]",
+					)}
+					onValueChange={(v) =>
+						updateStore((s) => ({
+							projectData: {
+								generator: {
+									days_of_week: Object.fromEntries(
+										daysOfWeek.map((d) => [
+											d,
+											[
+												s.projectData.generator.days_of_week[d as "Monday"][0],
+												v as "Balanced",
+											],
+										]),
+									),
+								},
+							},
+							appState: {
+								generator: {
+									stale: true,
+								},
+							},
+						}))
+					}
+				>
+					<SelectTrigger className="w-[14ch]">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectGroup>
+							<SelectItem value="Balanced">Balanced</SelectItem>
+							<SelectItem value="Heavy">Heavy</SelectItem>
+						</SelectGroup>
+					</SelectContent>
+				</Select>
+				<Select
+					value={Object.values(options.days_of_week).reduce(
+						(l, [r, _]) => (l === "[none]" || l === r ? r : "Select..."),
+						"[none]",
+					)}
+					onValueChange={(v) =>
+						updateStore((s) => ({
+							projectData: {
+								generator: {
+									days_of_week: Object.fromEntries(
+										daysOfWeek.map((d) => [
+											d,
+											[
+												v as "Exclude",
+												s.projectData.generator.days_of_week[d as "Monday"][1],
+											],
+										]),
+									),
+								},
+							},
+							appState: {
+								generator: {
+									stale: true,
+								},
+							},
+						}))
+					}
+				>
+					<SelectTrigger className="w-[12ch]">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectGroup>
+							<SelectItem value="Exclude">Exclude</SelectItem>
+							<SelectItem value="Avoid">Avoid</SelectItem>
+							<SelectItem value="Allow">Allow</SelectItem>
+						</SelectGroup>
+					</SelectContent>
+				</Select>
+			</label>
+			{daysOfWeek.map((w) => (
+				<>
+					{/** biome-ignore lint/a11y/noLabelWithoutControl: OK */}
+					<label className="flex items-center gap-2 ml-2">
+						{w}
+						<div className="ml-auto" />
+						<Select
+							value={options.days_of_week[w as "Monday"][1]}
+							onValueChange={(v) =>
+								updateStore((s) => ({
+									projectData: {
+										generator: {
+											days_of_week: {
+												[w as "Monday"]: [
+													s.projectData.generator.days_of_week[
+														w as "Monday"
+													][0],
+													v as "Balanced",
+												],
+											},
+										},
+									},
+									appState: {
+										generator: {
+											stale: true,
+										},
+									},
+								}))
+							}
+						>
+							<SelectTrigger className="w-[14ch]">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectGroup>
+									<SelectItem value="Balanced">Balanced</SelectItem>
+									<SelectItem value="Heavy">Heavy</SelectItem>
+								</SelectGroup>
+							</SelectContent>
+						</Select>
+						<Select
+							value={options.days_of_week[w as "Monday"][0]}
+							onValueChange={(v) =>
+								updateStore((s) => ({
+									projectData: {
+										generator: {
+											days_of_week: {
+												[w as "Monday"]: [
+													v as "Exclude",
+													s.projectData.generator.days_of_week[
+														w as "Monday"
+													][1],
+												],
+											},
+										},
+									},
+									appState: {
+										generator: {
+											stale: true,
+										},
+									},
+								}))
+							}
+						>
+							<SelectTrigger className="w-[12ch]">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectGroup>
+									<SelectItem value="Exclude">Exclude</SelectItem>
+									<SelectItem value="Avoid">Avoid</SelectItem>
+									<SelectItem value="Allow">Allow</SelectItem>
+								</SelectGroup>
+							</SelectContent>
+						</Select>
+					</label>
+				</>
+			))}
+		</div>
+	);
+}
+
 function Generator() {
 	const salinaCourses = useSelector(store, (s) => s.projectData.salina_courses);
-	const dialogOpen = useSelector(store, (s) => s.appState.generator.open);
-	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
-	const courseIds = useSelector(
+	const generatorOptions = useSelector(
 		store,
-		(s) => s.projectData.courses.map((c) => c.course_id),
+		(s) =>
+			Object.fromEntries(
+				Object.entries(s.projectData.generator).filter(([k]) => k !== "pinned"),
+			),
 		{
-			compare: (a, b) =>
-				a.length === b.length && a.every((id, i) => id === b[i]),
+			compare: (a, b) => JSON.stringify(a) === JSON.stringify(b),
 		},
 	);
+	const dialogOpen = useSelector(store, (s) => s.appState.generator.open);
+	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
+	const courses = useSelector(store, (s) => s.projectData.courses, {
+		compare: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
+	});
 	const isStale = useSelector(store, (s) => s.appState.generator.stale);
 
 	const isGenerating = useSelector(
@@ -3668,10 +4010,23 @@ function Generator() {
 			await new Promise((res) => setTimeout(res, 100));
 			const results = await invoke<Generations>("generate_options", {
 				salinaCourses,
+				options: {
+					...generatorOptions,
+					pinned: {},
+				} as ProjectData["generator"],
 				semesterId,
-				courseIds,
+				courseIds: courses.map((c) => c.course_id),
 			});
 			updateStore({
+				projectData: {
+					generator: {
+						pinned: generatorOptions.pinned_saved
+							? Object.fromEntries(
+									courses.map((c) => [c.course_id, c.sections]),
+								)
+							: undefined,
+					},
+				},
 				appState: {
 					generator: {
 						generating: false,
@@ -3690,7 +4045,14 @@ function Generator() {
 				},
 			});
 		})();
-	}, [dialogOpen, semesterId, courseIds, salinaCourses, isStale]);
+	}, [
+		dialogOpen,
+		semesterId,
+		courses,
+		salinaCourses,
+		isStale,
+		generatorOptions,
+	]);
 
 	return (
 		<Dialog open={dialogOpen}>
@@ -3733,7 +4095,10 @@ function GeneratorResults() {
 	const semesterId = useSelector(store, (s) => s.projectData.semester_id);
 	const selection = useSelector(store, (s) => s.appState.generator.selection);
 	const selectedCourses = useSelector(store, (s) => s.projectData.courses);
-	const pinnedSections = useSelector(store, (s) => s.appState.generator.pinned);
+	const pinnedSections = useSelector(
+		store,
+		(s) => s.projectData.generator.pinned,
+	);
 	const generatorResults = useSelector(
 		store,
 		(s) => s.appState.generator.generations,
@@ -3741,7 +4106,7 @@ function GeneratorResults() {
 	const results = useMemo(
 		() =>
 			generatorResults.filter((g) =>
-				Object.entries(pinnedSections).every(([k, v]) =>
+				Object.entries(pinnedSections ?? {}).every(([k, v]) =>
 					v.every((v) => g[k].includes(v)),
 				),
 			),
@@ -3778,7 +4143,7 @@ function GeneratorResults() {
 
 						return (
 							sectionDetails?.meeting_details.flatMap((m) =>
-								m.days
+								[...m.days, ...(m.days.length === 0 ? ["Online"] : [])]
 									.flatMap((d) => {
 										const key = `${d}${JSON.stringify(m.time)}`;
 
@@ -3816,8 +4181,12 @@ function GeneratorResults() {
 											eventName: `${course?.course_id}: ${courseDetails?.course_name}`,
 											description: `Section: ${section} — ${sectionDetails.section_type}`,
 											time: {
-												start: Temporal.PlainTime.from(m.time?.start ?? ""),
-												end: Temporal.PlainTime.from(m.time?.end ?? ""),
+												start: m.time?.start
+													? Temporal.PlainTime.from(m.time.start)
+													: undefined,
+												end: m.time?.end
+													? Temporal.PlainTime.from(m.time.end)
+													: undefined,
 											},
 										} as Item;
 									})
@@ -3831,10 +4200,11 @@ function GeneratorResults() {
 	);
 
 	const apply = useCallback(() => {
+		console.log(results[selection - 1]);
 		updateStore((s) => ({
 			projectData: {
 				courses: s.projectData.courses.map((c) => {
-					c.sections = results[selection][c.course_id];
+					c.sections = results[selection - 1][c.course_id];
 					return c;
 				}),
 			},

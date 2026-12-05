@@ -2,17 +2,41 @@ import { createStore } from "@tanstack/react-store";
 import { invoke } from "@tauri-apps/api/core";
 import deepmerge from "deepmerge";
 import type { usePanelCallbackRef } from "react-resizable-panels";
-import type { ProjectData } from "@/types/projects";
-import type { Course, CourseState, SemesterState } from "@/types/semesters";
+import type {
+	AllowablePreference,
+	ProjectData,
+	TimingPreference,
+} from "@/types/projects";
+import {
+	type Course,
+	type CourseState,
+	type DaysOfWeek,
+	daysOfWeek,
+	type SemesterState,
+} from "@/types/semesters";
 
 export const store = createStore({
 	projectData: {
-		name: "",
-		state: "Future",
-		semester_id: "",
-		salina_courses: "Include",
 		order: 0,
+		name: "",
+		semester_id: "",
+		state: "Future",
+		salina_courses: "Include",
 		courses: [],
+		generator: {
+			pinned: {},
+			pinned_saved: true,
+			online: "Avoid" as AllowablePreference,
+			days_of_week: Object.fromEntries(
+				daysOfWeek.map((d) => [
+					d,
+					["Allow" as AllowablePreference, "Balanced" as TimingPreference],
+				]),
+			) as Record<DaysOfWeek, [AllowablePreference, TimingPreference]>,
+			week_balance: "Balanced",
+			breaks: [],
+			min_space: 5,
+		},
 	} as ProjectData,
 	refs: {
 		sidebarPanel: null as ReturnType<typeof usePanelCallbackRef> | null,
@@ -56,7 +80,6 @@ export const store = createStore({
 			selection: 1,
 			applied: -1,
 			locked: {} as Record<string, string[]>,
-			pinned: {} as Record<string, string[]>,
 			generations: {} as Record<string, string[]>[],
 		},
 		creditHourMismatch: [] as string[],
