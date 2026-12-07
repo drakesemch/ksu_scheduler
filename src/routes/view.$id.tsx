@@ -410,6 +410,14 @@ function HomeComponent() {
 
 	const openPrimaryDialog = useCallback(() => {
 		if (selectionTabSelection === "courses") {
+			if (
+				store
+					.get()
+					.backendData.semesters.find(
+						(s) => s.id === store.get().projectData.semester_id,
+					)?.download_state !== "Downloaded"
+			)
+				return;
 			updateStore({
 				appState: {
 					courseSearch: {
@@ -418,6 +426,14 @@ function HomeComponent() {
 				},
 			});
 		} else {
+			if (
+				store
+					.get()
+					.backendData.semesters.find(
+						(s) => s.id === store.get().projectData.semester_id,
+					)?.download_state !== "Downloaded"
+			)
+				return;
 			updateStore({
 				appState: {
 					generator: {
@@ -2672,6 +2688,8 @@ function PreviewPanel() {
 
 function CourseList() {
 	// Project Data
+	const semesters = useSelector(store, (s) => s.backendData.semesters);
+	const selectedSemester = useSelector(store, (s) => s.projectData.semester_id);
 	const courses = useSelector(store, (s) => s.projectData.courses);
 
 	return (
@@ -2707,6 +2725,10 @@ function CourseList() {
 										},
 									},
 								})
+							}
+							disabled={
+								semesters.find((s) => s.id === selectedSemester)
+									?.download_state !== "Downloaded"
 							}
 						>
 							<Plus /> Add Course
