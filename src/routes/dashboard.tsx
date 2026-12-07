@@ -42,74 +42,72 @@ function HomeComponent() {
 	}, []);
 
 	return (
-		<main className="flex flex-1">
-			<div className="flex flex-col flex-1">
-				<ScrollArea className="flex-1">
-					<div className="flex flex-col gap-2 min-h-full p-2">
-						{projects.length === 0 && (
-							<Empty className="h-full pb-30 py-0 px-4">
-								<EmptyHeader>
-									<EmptyMedia variant="icon" className="bg-primary/30">
-										<BookCopy />
-									</EmptyMedia>
-									<EmptyTitle>No Projects Created</EmptyTitle>
-									<EmptyDescription>
-										Create your first project below!
-									</EmptyDescription>
-								</EmptyHeader>
-							</Empty>
-						)}
-						<Reorder.Group
-							values={projects}
-							onReorder={(v) =>
-								v.map((p, i) =>
-									invoke("reorder_projects", { id: p.id, order: i + 1 }),
-								)
-							}
-							className="flex flex-col gap-2"
-						>
-							{projects.map((p) => (
-								<ProjectCard key={p.id} semesters={semesters} project={p} />
-							))}
-						</Reorder.Group>
-					</div>
-				</ScrollArea>
-				<div>
-					<div className="border-y! border-y-border! px-1 flex items-center justify-between">
-						<Button
-							variant="link"
-							className="text-xs text-foreground border-r border-r-border rounded-none flex-1"
-							onClick={() => invoke("open_downloads")}
-						>
-							{semesters.some(
-								(sem) =>
-									sem.download_state.toLowerCase() === "downloading" ||
-									sem.download_state.toLowerCase() === "queued",
-							) ? (
-								<Spinner />
-							) : (
-								<Download />
-							)}
-							Downloads
-						</Button>
-						<Button
-							variant="link"
-							className="text-xs text-foreground flex-1"
-							disabled
-						>
-							<Settings /> Settings
-						</Button>
-					</div>
-					<Button
-						variant="ghost"
-						className="rounded-none w-full h-12 border-t!"
-						onClick={() => invoke("open_project", { id: "NEW" })}
+		<div className="flex flex-1 min-h-0 flex-col">
+			<ScrollArea className="flex-1 max-h-[calc(100vh-7.75rem)]">
+				<div className="flex flex-col gap-2 min-h-full p-2">
+					{projects.length === 0 && (
+						<Empty className="h-full pb-30 py-0 px-4">
+							<EmptyHeader>
+								<EmptyMedia variant="icon" className="bg-primary/30">
+									<BookCopy />
+								</EmptyMedia>
+								<EmptyTitle>No Projects Created</EmptyTitle>
+								<EmptyDescription>
+									Create your first project below!
+								</EmptyDescription>
+							</EmptyHeader>
+						</Empty>
+					)}
+					<Reorder.Group
+						values={projects}
+						onReorder={(v) =>
+							v.map((p, i) =>
+								invoke("reorder_projects", { id: p.id, order: i + 1 }),
+							)
+						}
+						className="flex flex-col gap-2"
 					>
-						<Plus /> Create
+						{projects.map((p) => (
+							<ProjectCard key={p.id} semesters={semesters} project={p} />
+						))}
+					</Reorder.Group>
+				</div>
+			</ScrollArea>
+			<div>
+				<div className="border-y! border-y-border! px-1 flex items-center justify-between">
+					<Button
+						variant="link"
+						className="text-xs text-foreground border-r border-r-border rounded-none flex-1"
+						onClick={() => invoke("open_downloads")}
+					>
+						{semesters.some(
+							(sem) =>
+								sem.download_state.toLowerCase() === "downloading" ||
+								sem.download_state.toLowerCase() === "queued",
+						) ? (
+							<Spinner />
+						) : (
+							<Download />
+						)}
+						Downloads
+					</Button>
+					<Button
+						variant="link"
+						className="text-xs text-foreground flex-1"
+						disabled
+					>
+						<Settings /> Settings
 					</Button>
 				</div>
+				<Button
+					variant="ghost"
+					className="rounded-none w-[calc(100%+2px)] h-12 border-t! -mx-px -mt-px"
+					onClick={() => invoke("open_project", { id: "NEW" })}
+				>
+					<Plus /> Create
+				</Button>
 			</div>
-		</main>
+		</div>
 	);
 }
 
